@@ -1858,31 +1858,7 @@ defmodule JosjobLrn.DemoSeed do
   ]
 
   defp seed_chat_messages(count, applications, active_jobs) do
-    jobs_by_id = Map.new(active_jobs, &{&1.id, &1})
-    threads = Enum.take(applications, 12)
-
-    rows =
-      for i <- 1..count do
-        application = Enum.at(threads, rem(i - 1, length(threads)))
-        job = Map.fetch!(jobs_by_id, application.job_id)
-
-        {sender_id, body} =
-          if rem(i, 2) == 1 do
-            {application.candidate_id, Enum.at(@chat_bodies_candidate, rem(div(i - 1, 2), 3))}
-          else
-            {job.created_by, Enum.at(@chat_bodies_employer, rem(div(i - 1, 2), 3))}
-          end
-
-        %{
-          application_id: application.id,
-          booking_id: nil,
-          sender_id: sender_id,
-          client_id: "demo_chat_#{pad(i)}",
-          body: body,
-          inserted_at:
-            DateTime.utc_now() |> DateTime.to_naive() |> NaiveDateTime.truncate(:microsecond)
-        }
-      end
+    rows = build_chat_message_rows(count, applications, active_jobs)
 
     # `JosjobRt.Message` TIDAK bisa dipakai di sini: `:josjob_rt` depend ke
     # `:josjob_lrn` (siklus dep), jadi schema-nya tidak tersedia saat modul ini
@@ -1894,5 +1870,42 @@ defmodule JosjobLrn.DemoSeed do
     )
 
     count
+  end
+
+  # Baris untuk `insert_all` schemaless di atas. `insert_all` schemaless TIDAK
+  # men-cast nilai per tipe field, jadi nilai harus sudah dalam bentuk yang
+  # diharapkan encoder Postgrex:
+  #   * kolom uuid (`application_id`, `sender_id`) harus binary 16 byte
+  #     (`Ecto.UUID.dump!/1`) — string UUID 36 karakter membuat
+  #     `DBConnection.EncodeError` (gagal seed-demo 2026-11-29);
+  #   * `inserted_at` (`:utc_datetime_usec` = timestamptz) harus `DateTime`
+  #     UTC — `NaiveDateTime` ditolak encoder timestamptz.
+  # `booking_id: nil` aman (NULL untuk tipe apa pun). `id` tidak dikirim:
+  # kolom `id` chat_messages memakai default sequence (bigserial, default
+  # migrasi Ecto).
+  defp build_chat_message_rows(count, applications, active_jobs) do
+    jobs_by_id = Map.new(active_jobs, &{&1.id, &1})
+    threads = Enum.take(applications, 12)
+
+    for i <- 1..count do
+      application = Enum.at(threads, rem(i - 1, length(threads)))
+      job = Map.fetch!(jobs_by_id, application.job_id)
+
+      {sender_id, body} =
+        if rem(i, 2) == 1 do
+          {application.candidate_id, Enum.at(@chat_bodies_candidate, rem(div(i - 1, 2), 3))}
+        else
+          {job.created_by, Enum.at(@chat_bodies_employer, rem(div(i - 1, 2), 3))}
+        end
+
+      %{
+        application_id: Ecto.UUID.dump!(application.id),
+        booking_id: nil,
+        sender_id: Ecto.UUID.dump!(sender_id),
+        client_id: "demo_chat_#{pad(i)}",
+        body: body,
+        inserted_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+      }
+    end
   end
 end
