@@ -1,4 +1,4 @@
-# Demo seed runner — 1362 baris data sintetis di semua tabel yang bisa di-seed,
+# Demo seed runner — 1759 baris data sintetis di semua tabel yang bisa di-seed,
 # plus data demo RAG (akun/jobs/analisis CV + embedding lokal deterministik).
 #
 # Jalankan dari ROOT repo:
@@ -11,7 +11,7 @@
 # script ini tetap jalan walau app-nya belum ter-load saat script dievaluasi
 # (pola yang sama dipakai `Josjob.Release.seed/0` untuk katalog).
 #
-# Urutan penting: DemoSeed dulu (42 course + 60 job demo), baru RAG — seeder
+# Urutan penting: DemoSeed dulu (91 course + 60 job demo), baru RAG — seeder
 # RAG meng-index embedding untuk semua course aktif yang ada di DB, jadi
 # course demo ikut ter-embed bila runner ini yang dipakai. Seeder RAG butuh
 # fixture PDF demo di `apps/josjob_web/priv/static/assets/demo-cvs/`; bila

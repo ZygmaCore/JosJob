@@ -127,7 +127,7 @@ defmodule JosjobRag.DemoSeeds do
 
         # Deterministic local embeddings for the demo jobs + every active
         # course in the DB (catalog courses when run standalone, plus the
-        # 42 DemoSeed courses when the demo runner ran first). Hash-gated
+        # 91 DemoSeed courses when the demo runner ran first). Hash-gated
         # and idempotent; 0 means the vector store was unavailable.
         {:ok, job_embeddings} = Analyzer.index_jobs(active_jobs)
         {:ok, course_embeddings} = Analyzer.index_courses(Analyzer.load_courses(nil, []))

@@ -1,6 +1,6 @@
 defmodule JosjobLrn.DemoSeed do
   @moduledoc """
-  Demo seed: 1362 baris data sintetis di SEMUA tabel yang bisa di-seed lewat Ash
+  Demo seed: 1759 baris data sintetis di SEMUA tabel yang bisa di-seed lewat Ash
   atau Ecto polos (33 tabel, termasuk `jobs` — tabel lowongan yang baru ada sejak
   `20261111151922_create_jobs` — plus tabel-tabel baru sejak Nov 2026: coaching,
   sertifikat learner, profil CV kandidat, lamaran + event-nya, chat, kurikulum
@@ -22,12 +22,12 @@ defmodule JosjobLrn.DemoSeed do
       `"demo1234"`.
     * Idempotent: tiap baris dicari dulu by natural key (email, nama, judul,
       atau upsert identity); run kedua tidak menduplikasi.
-    * Total SELALU 1362: distribusi ada di `@counts`, dan `seed/0` raise bila
-      jumlah baris yang di-ensure bukan 1362 (menangkap perubahan skema).
+    * Total SELALU 1759: distribusi ada di `@counts`, dan `seed/0` raise bila
+      jumlah baris yang di-ensure bukan 1759 (menangkap perubahan skema).
     * TIDAK dipanggil dari `Josjob.Release.seed/0` — data demo tidak boleh
       ikut ter-seed otomatis tiap deploy. Jalankan script ini hanya di dev/demo.
 
-  Yang TIDAK masuk hitungan 1362 (sengaja, bukan kelupaan):
+  Yang TIDAK masuk hitungan 1759 (sengaja, bukan kelupaan):
 
     * Master data (countries, industries, professions, skills) — sudah di-seed
       `Josjob.Release.seed/0` dari modul `*Data`; script ini HANYA memakainya
@@ -97,8 +97,8 @@ defmodule JosjobLrn.DemoSeed do
   @email_domain "josjob.test"
   @rand_seed {42, 7, 2026}
 
-  # Distribusi 1362 baris. Ubah di sini (dan hanya di sini) bila perlu;
-  # `seed/0` akan raise bila totalnya bukan 1362.
+  # Distribusi 1759 baris. Ubah di sini (dan hanya di sini) bila perlu;
+  # `seed/0` akan raise bila totalnya bukan 1759.
   @counts [
     organizations: 10,
     users: 160,
@@ -106,9 +106,9 @@ defmodule JosjobLrn.DemoSeed do
     membership_roles: 90,
     profiles: 50,
     user_details: 40,
-    sections: 6,
-    courses: 42,
-    classes: 84,
+    sections: 7,
+    courses: 91,
+    classes: 182,
     enrollments: 120,
     jobs: 60,
     documents: 36,
@@ -119,9 +119,9 @@ defmodule JosjobLrn.DemoSeed do
     payment_customers: 18,
     payment_subscriptions: 10,
     payments: 10,
-    section_organizations: 12,
-    course_organizations: 42,
-    course_industries: 60,
+    section_organizations: 14,
+    course_organizations: 91,
+    course_industries: 130,
     coaching_profiles: 12,
     coaching_slots: 24,
     coaching_bookings: 12,
@@ -130,24 +130,24 @@ defmodule JosjobLrn.DemoSeed do
     job_applications: 30,
     job_application_events: 30,
     chat_messages: 24,
-    course_lessons: 84,
-    course_studies: 60,
+    course_lessons: 182,
+    course_studies: 90,
     course_awards: 12
   ]
 
   @doc "Distribusi default (jumlah baris per tabel)."
   def counts, do: @counts
 
-  @doc "Total baris yang di-seed (harus 1362)."
+  @doc "Total baris yang di-seed (harus 1759)."
   def total, do: Enum.sum(Keyword.values(@counts))
 
   @doc """
-  Seed 1362 baris data demo. Opts:
+  Seed 1759 baris data demo. Opts:
 
     * `:counts` — keyword override, mis. `seed(counts: [users: 50])`.
     * `:rand_seed` — tuple seed `:rand`, default `{42, 7, 2026}`.
 
-  Mengembalikan map `%{tabel => jumlah}` bila sukses; raise bila total != 1362.
+  Mengembalikan map `%{tabel => jumlah}` bila sukses; raise bila total != 1759.
   """
   def seed(opts \\ []) do
     counts = Keyword.merge(@counts, Keyword.get(opts, :counts, []))
@@ -240,8 +240,8 @@ defmodule JosjobLrn.DemoSeed do
 
     total = Enum.sum(Map.values(result))
 
-    if total != 1362 do
-      raise "JosjobLrn.DemoSeed: total #{total}, harus 1362. Cek @counts."
+    if total != 1759 do
+      raise "JosjobLrn.DemoSeed: total #{total}, harus 1759. Cek @counts."
     end
 
     IO.puts("""
@@ -306,10 +306,13 @@ defmodule JosjobLrn.DemoSeed do
     {"Kesehatan", "Kursus seputar layanan kesehatan dan perawatan."},
     {"Hospitality & Pariwisata", "Kursus seputar layanan tamu, boga, dan wisata."},
     {"Konstruksi", "Kursus seputar keselamatan dan keterampilan konstruksi."},
-    {"Kreatif & Desain", "Kursus seputar desain, konten, dan produksi kreatif."}
+    {"Kreatif & Desain", "Kursus seputar desain, konten, dan produksi kreatif."},
+    {"Elektronika & Sistem Embedded",
+     "Kursus seputar mikrokontroler, firmware, desain PCB, IoT, dan otomasi industri."}
   ]
 
-  # 7 topik per section = 42 course. Judul harus unik per section.
+  # 14 topik per section lama (7 lama + 7 baru) + 7 topik di section baru
+  # = 91 course. Judul harus unik per section.
   @course_topics %{
     "Teknologi Informasi" => [
       "Dasar Pemrograman Python",
@@ -318,7 +321,14 @@ defmodule JosjobLrn.DemoSeed do
       "Jaringan Komputer untuk Pemula",
       "Keamanan Siber Dasar",
       "Analisis Data dengan Spreadsheet",
-      "Pengenalan Kecerdasan Buatan"
+      "Pengenalan Kecerdasan Buatan",
+      "Analisis Data dengan Python & Pandas",
+      "Machine Learning Praktis",
+      "Pengembangan Aplikasi Mobile dengan Flutter",
+      "DevOps & CI/CD untuk Pemula",
+      "Visualisasi Data dengan Power BI",
+      "Pengembangan API & Microservices",
+      "UI/UX Design dengan Figma"
     ],
     "Bisnis & Manajemen" => [
       "Dasar Manajemen Proyek",
@@ -327,7 +337,14 @@ defmodule JosjobLrn.DemoSeed do
       "Kewirausahaan: Dari Ide ke Pasar",
       "Manajemen SDM untuk Pemula",
       "Negosiasi & Komunikasi Bisnis",
-      "Perencanaan Bisnis Sederhana"
+      "Perencanaan Bisnis Sederhana",
+      "SEO & SEM untuk Pemula",
+      "Email Marketing & Otomasi",
+      "Analisis Keuangan dengan Excel",
+      "Manajemen Operasional & Supply Chain",
+      "E-commerce & Marketplace",
+      "Social Media Management",
+      "Manajemen Risiko Bisnis"
     ],
     "Kesehatan" => [
       "Pertolongan Pertama (P3K)",
@@ -336,7 +353,14 @@ defmodule JosjobLrn.DemoSeed do
       "Kesehatan Mental di Tempat Kerja",
       "Pencegahan & Pengendalian Infeksi",
       "Perawatan Lansia di Rumah",
-      "Farmasi Dasar untuk Asisten Apoteker"
+      "Farmasi Dasar untuk Asisten Apoteker",
+      "Asisten Perawat & Perawatan Dasar Pasien",
+      "Rekam Medis & Administrasi Kesehatan",
+      "Fisioterapi Dasar",
+      "Kesehatan Ibu & Anak",
+      "Laboratorium Klinik Dasar",
+      "Psikologi & Konseling Dasar",
+      "Manajemen Apotek & Distribusi Obat"
     ],
     "Hospitality & Pariwisata" => [
       "Layanan Tamu & Front Office",
@@ -345,7 +369,14 @@ defmodule JosjobLrn.DemoSeed do
       "Pemandu Wisata Lokal",
       "Manajemen Acara & MICE",
       "Barista & Layanan Minuman",
-      "Etika Layanan Pelanggan"
+      "Etika Layanan Pelanggan",
+      "Manajemen Hotel & Reservasi",
+      "Kuliner & Pastry Dasar",
+      "Bahasa Inggris untuk Hospitality",
+      "Event Organizer & Wedding Planning",
+      "Pariwisata Berkelanjutan",
+      "Mixology & Bartending",
+      "Pemasaran Digital untuk Hotel & Resto"
     ],
     "Konstruksi" => [
       "Keselamatan Kerja (K3) Dasar",
@@ -354,7 +385,14 @@ defmodule JosjobLrn.DemoSeed do
       "Instalasi Listrik Rumah Tangga",
       "Pengelasan Dasar",
       "Manajemen Proyek Konstruksi Kecil",
-      "Survey & Pengukuran Lahan"
+      "Survey & Pengukuran Lahan",
+      "Teknik Sipil Dasar: Struktur Bangunan",
+      "Plumbing & Sanitasi Bangunan",
+      "Desain Interior & Renovasi",
+      "Estimasi Biaya & RAB Konstruksi",
+      "Operasi Alat Berat Dasar",
+      "Energi Terbarukan: Instalasi Panel Surya",
+      "BIM & Pemodelan 3D Konstruksi"
     ],
     "Kreatif & Desain" => [
       "Desain Grafis dengan Canva",
@@ -363,7 +401,23 @@ defmodule JosjobLrn.DemoSeed do
       "Video Editing untuk Pemula",
       "Ilustrasi Digital Dasar",
       "Branding untuk Bisnis Kecil",
-      "Musik & Produksi Audio Rumahan"
+      "Musik & Produksi Audio Rumahan",
+      "Motion Graphics & Animasi",
+      "Desain Kemasan Produk",
+      "Fotografi & Videografi Pernikahan",
+      "Menulis Naskah & Storytelling",
+      "Social Media Content Creator",
+      "Desain 3D & Rendering",
+      "Podcast & Produksi Audio"
+    ],
+    "Elektronika & Sistem Embedded" => [
+      "Dasar Sistem Embedded & Mikrokontroler",
+      "Pemrograman Firmware dengan C/C++",
+      "Desain PCB dengan KiCad & Altium",
+      "RTOS & Sistem Real-Time",
+      "IoT & Komunikasi Nirkabel",
+      "Sensor & Perangkat Medis (Biosensor)",
+      "Otomasi Industri & PLC"
     ]
   }
 
@@ -421,7 +475,161 @@ defmodule JosjobLrn.DemoSeed do
     "Video Editing untuk Pemula" => ["Video editing", "Editing video", "Konten video"],
     "Ilustrasi Digital Dasar" => ["Ilustrasi digital", "Desain", "Procreate"],
     "Branding untuk Bisnis Kecil" => ["Branding", "Identitas merek", "Pemasaran"],
-    "Musik & Produksi Audio Rumahan" => ["Produksi audio", "Musik", "Recording"]
+    "Musik & Produksi Audio Rumahan" => ["Produksi audio", "Musik", "Recording"],
+    # Pengayaan Nov 2026 (29 Nov): +49 kursus dari klaster skill CV nyata
+    # (embedded/IoT dari CV Ibrar Ahmad + data analyst, UI/UX, digital
+    # marketing, mechanical dari riset CV online). Nama tool ditulis persis
+    # seperti di CV agar matching RAG ketemu.
+    "Analisis Data dengan Python & Pandas" => ["Python", "Pandas", "Analisis data", "NumPy"],
+    "Machine Learning Praktis" => ["Machine learning", "Python", "Scikit-learn", "Model ML"],
+    "Pengembangan Aplikasi Mobile dengan Flutter" => [
+      "Flutter",
+      "Dart",
+      "Pengembangan mobile",
+      "UI"
+    ],
+    "DevOps & CI/CD untuk Pemula" => ["DevOps", "Docker", "CI/CD", "Git"],
+    "Visualisasi Data dengan Power BI" => [
+      "Power BI",
+      "Visualisasi data",
+      "Dashboard",
+      "Analisis data"
+    ],
+    "Pengembangan API & Microservices" => ["API", "REST", "Microservices", "Backend"],
+    "UI/UX Design dengan Figma" => ["UI/UX", "Figma", "Prototyping", "Wireframing"],
+    "SEO & SEM untuk Pemula" => ["SEO", "SEM", "Google Ads", "Pemasaran digital"],
+    "Email Marketing & Otomasi" => ["Email marketing", "Marketing automation", "Mailchimp"],
+    "Analisis Keuangan dengan Excel" => [
+      "Analisis keuangan",
+      "Excel",
+      "Laporan keuangan",
+      "Akuntansi"
+    ],
+    "Manajemen Operasional & Supply Chain" => [
+      "Supply chain",
+      "Logistik",
+      "Manajemen operasional",
+      "Inventaris"
+    ],
+    "E-commerce & Marketplace" => ["E-commerce", "Marketplace", "Toko online", "Shopee"],
+    "Social Media Management" => ["Media sosial", "Content planning", "Instagram", "TikTok"],
+    "Manajemen Risiko Bisnis" => ["Manajemen risiko", "Analisis risiko", "Kepatuhan", "Audit"],
+    "Asisten Perawat & Perawatan Dasar Pasien" => [
+      "Perawatan pasien",
+      "Keperawatan",
+      "Asisten perawat",
+      "Tanda vital"
+    ],
+    "Rekam Medis & Administrasi Kesehatan" => [
+      "Rekam medis",
+      "Administrasi kesehatan",
+      "BPJS",
+      "Data pasien"
+    ],
+    "Fisioterapi Dasar" => ["Fisioterapi", "Rehabilitasi", "Terapi gerak", "Anatomi"],
+    "Kesehatan Ibu & Anak" => ["Kesehatan ibu", "Kesehatan anak", "Kebidanan", "Imunisasi"],
+    "Laboratorium Klinik Dasar" => [
+      "Laboratorium",
+      "Analisis laboratorium",
+      "Sampel darah",
+      "Mikrobiologi"
+    ],
+    "Psikologi & Konseling Dasar" => ["Psikologi", "Konseling", "Kesehatan mental", "Terapi"],
+    "Manajemen Apotek & Distribusi Obat" => [
+      "Apotek",
+      "Distribusi obat",
+      "Farmasi",
+      "Inventaris obat"
+    ],
+    "Manajemen Hotel & Reservasi" => ["Manajemen hotel", "Reservasi", "Front office"],
+    "Kuliner & Pastry Dasar" => ["Pastry", "Kuliner", "Baking", "Tata boga"],
+    "Bahasa Inggris untuk Hospitality" => [
+      "Bahasa Inggris",
+      "Hospitality",
+      "Komunikasi",
+      "Layanan tamu"
+    ],
+    "Event Organizer & Wedding Planning" => [
+      "Event organizer",
+      "Wedding planning",
+      "Manajemen acara",
+      "Dekorasi"
+    ],
+    "Pariwisata Berkelanjutan" => [
+      "Pariwisata berkelanjutan",
+      "Ekowisata",
+      "Destinasi wisata",
+      "Budaya lokal"
+    ],
+    "Mixology & Bartending" => ["Bartending", "Mixology", "Minuman", "Barista"],
+    "Pemasaran Digital untuk Hotel & Resto" => [
+      "Pemasaran digital",
+      "Hotel",
+      "Media sosial",
+      "Google Bisnisku"
+    ],
+    "Teknik Sipil Dasar: Struktur Bangunan" => [
+      "Teknik sipil",
+      "Struktur bangunan",
+      "Beton",
+      "Baja"
+    ],
+    "Plumbing & Sanitasi Bangunan" => ["Plumbing", "Sanitasi", "Pipa", "Instalasi air"],
+    "Desain Interior & Renovasi" => ["Desain interior", "Renovasi", "Dekorasi", "Furnitur"],
+    "Estimasi Biaya & RAB Konstruksi" => [
+      "RAB",
+      "Estimasi biaya",
+      "Anggaran konstruksi",
+      "Konstruksi"
+    ],
+    "Operasi Alat Berat Dasar" => ["Alat berat", "Excavator", "Operator alat berat", "K3"],
+    "Energi Terbarukan: Instalasi Panel Surya" => [
+      "Panel surya",
+      "Energi terbarukan",
+      "Instalasi listrik",
+      "Inverter"
+    ],
+    "BIM & Pemodelan 3D Konstruksi" => ["BIM", "Pemodelan 3D", "AutoCAD", "Revit"],
+    "Motion Graphics & Animasi" => ["Motion graphics", "Animasi", "After Effects", "Video"],
+    "Desain Kemasan Produk" => ["Desain kemasan", "Packaging", "Branding", "Desain grafis"],
+    "Fotografi & Videografi Pernikahan" => [
+      "Fotografi",
+      "Videografi",
+      "Pernikahan",
+      "Editing foto"
+    ],
+    "Menulis Naskah & Storytelling" => ["Storytelling", "Menulis naskah", "Copywriting"],
+    "Social Media Content Creator" => [
+      "Content creator",
+      "Media sosial",
+      "Konten video",
+      "TikTok"
+    ],
+    "Desain 3D & Rendering" => ["Desain 3D", "Blender", "Rendering", "Pemodelan 3D"],
+    "Podcast & Produksi Audio" => ["Podcast", "Produksi audio", "Editing audio", "Recording"],
+    "Dasar Sistem Embedded & Mikrokontroler" => [
+      "ESP32",
+      "STM32",
+      "Mikrokontroler",
+      "ARM Cortex"
+    ],
+    "Pemrograman Firmware dengan C/C++" => ["C", "C++", "Firmware", "Embedded C", "Bootloader"],
+    "Desain PCB dengan KiCad & Altium" => ["KiCad", "Altium Designer", "Desain PCB", "DFM"],
+    "RTOS & Sistem Real-Time" => [
+      "FreeRTOS",
+      "Zephyr RTOS",
+      "Sistem real-time",
+      "nRF Connect SDK"
+    ],
+    "IoT & Komunikasi Nirkabel" => ["IoT", "BLE", "LoRa", "Wi-Fi", "MQTT"],
+    "Sensor & Perangkat Medis (Biosensor)" => [
+      "Biosensor",
+      "EEG",
+      "ECG",
+      "AFE",
+      "Perangkat medis"
+    ],
+    "Otomasi Industri & PLC" => ["PLC", "Siemens S7", "SCADA", "TIA Portal", "Otomasi industri"]
   }
 
   @paid_prices [4900, 9900, 19_900]
@@ -692,7 +900,7 @@ defmodule JosjobLrn.DemoSeed do
   end
 
   defp seed_enrollments(count, classes, users) do
-    # Pasangan (class, student) unik: periode lcm(84, 160) = 1680 > 120.
+    # Pasangan (class, student) unik: periode lcm(182, 160) = 14560 > 120.
     for i <- 0..(count - 1) do
       class = Enum.at(classes, rem(i, length(classes)))
       student = Enum.at(users, rem(i * 7, length(users)))
@@ -1176,7 +1384,8 @@ defmodule JosjobLrn.DemoSeed do
     "Pelatih Bisnis & Kewirausahaan",
     "Mentor Kesehatan & Keperawatan",
     "Pelatih Hospitality & Pariwisata",
-    "Mentor Desain & Kreatif"
+    "Mentor Desain & Kreatif",
+    "Mentor Elektronika & Embedded Systems"
   ]
 
   @coach_expertise [
@@ -1185,7 +1394,8 @@ defmodule JosjobLrn.DemoSeed do
     ["Manajemen proyek", "Kewirausahaan", "Pemasaran digital"],
     ["Keperawatan", "Kesehatan komunitas", "P3K"],
     ["Hospitality", "Layanan tamu", "Barista"],
-    ["Desain grafis", "Branding", "Copywriting"]
+    ["Desain grafis", "Branding", "Copywriting"],
+    ["ESP32", "STM32", "Desain PCB"]
   ]
 
   defp seed_coaching_profiles(count, users) do
@@ -1491,7 +1701,7 @@ defmodule JosjobLrn.DemoSeed do
         {course_id, ls |> Enum.sort_by(& &1.position) |> Enum.map(& &1.id)}
       end)
 
-    study_courses = Enum.take(courses, 30)
+    study_courses = Enum.take(courses, 45)
 
     for i <- 0..(count - 1) do
       course = Enum.at(study_courses, rem(i, length(study_courses)))
@@ -1499,7 +1709,7 @@ defmodule JosjobLrn.DemoSeed do
       lesson_ids = Map.fetch!(lessons_by_course, course.id)
       # 12 study pertama fully completed (semua lesson) -> dapat award;
       # sisanya baru menyelesaikan lesson pertama. Pasangan (user, course)
-      # unik: periode lcm(30, 160) = 480 > 60.
+      # unik: periode lcm(45, 160) = 1440 > 90.
       completed = if i < 12, do: lesson_ids, else: Enum.take(lesson_ids, 1)
       get_or_create_study(user, course, completed)
     end
