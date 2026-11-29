@@ -1,5 +1,16 @@
 defmodule JosjobRag.DemoSeeds do
-  @moduledoc "Explicit, additive fictional CV accounts and jobs for relevance testing. Never run on startup."
+  @moduledoc """
+  Explicit, additive fictional CV accounts and jobs for relevance testing.
+  Never run on startup.
+
+  Besides accounts/jobs/analyses, this also indexes deterministic LOCAL
+  embeddings (`JosjobRag.Analyzer.index_jobs/2`, `index_courses/2`,
+  `index_cv/2` — hashed bag-of-words, provider `"local"`, no API key, no
+  network) into `rag_embeddings`, so semantic search has vectors to rank
+  against. Indexing is hash-gated (unchanged text is skipped), hence
+  idempotent; a missing/unavailable vector store only logs a warning and
+  the seed still succeeds with 0 embeddings.
+  """
   require Ash.Query
 
   alias Josjob.{Repo, Accounts.User, Accounts.Profile, Orgs.Organization, Orgs.Membership}
@@ -98,15 +109,29 @@ defmodule JosjobRag.DemoSeeds do
 
             {:ok, cv} = Analyses.cv(user, cv_id)
 
+            # Deterministic local embedding for this CV version (hash-gated,
+            # idempotent; see moduledoc). The stored payload carries the
+            # same facts `Analyzer.analyze/3` used.
+            cv_indexed? = match?(:ok, Analyzer.index_cv(cv))
+
             %{
               email: expected_email,
               name: user.full_name,
               user_id: user.id,
               cv_id: cv_id,
               pdf: person["slug"] <> ".pdf",
-              categories: cv["matching_profile"]["categories"]
+              categories: cv["matching_profile"]["categories"],
+              cv_indexed: cv_indexed?
             }
           end)
+
+        # Deterministic local embeddings for the demo jobs + every active
+        # course in the DB (catalog courses when run standalone, plus the
+        # 42 DemoSeed courses when the demo runner ran first). Hash-gated
+        # and idempotent; 0 means the vector store was unavailable.
+        {:ok, job_embeddings} = Analyzer.index_jobs(active_jobs)
+        {:ok, course_embeddings} = Analyzer.index_courses(Analyzer.load_courses(nil, []))
+        cv_embeddings = Enum.count(candidates, & &1.cv_indexed)
 
         %{
           marker: @marker,
@@ -115,6 +140,7 @@ defmodule JosjobRag.DemoSeeds do
           candidates: candidates,
           jobs: length(jobs),
           active_jobs: length(active_jobs),
+          embeddings: %{jobs: job_embeddings, courses: course_embeddings, cvs: cv_embeddings},
           initial_password: @password,
           note:
             "Fictional local demo only. Existing matching records and changed passwords are preserved."

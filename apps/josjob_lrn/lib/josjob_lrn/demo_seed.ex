@@ -1,8 +1,10 @@
 defmodule JosjobLrn.DemoSeed do
   @moduledoc """
-  Demo seed: 1000 baris data sintetis di SEMUA tabel yang bisa di-seed lewat Ash
-  (22 tabel, termasuk `jobs` — tabel lowongan yang baru ada sejak
-  `20261111151922_create_jobs`).
+  Demo seed: 1362 baris data sintetis di SEMUA tabel yang bisa di-seed lewat Ash
+  atau Ecto polos (33 tabel, termasuk `jobs` — tabel lowongan yang baru ada sejak
+  `20261111151922_create_jobs` — plus tabel-tabel baru sejak Nov 2026: coaching,
+  sertifikat learner, profil CV kandidat, lamaran + event-nya, chat, kurikulum
+  mandiri (lesson/study/award), dan `skill_tags` di course).
 
   Cara pakai (dari root repo):
 
@@ -20,12 +22,12 @@ defmodule JosjobLrn.DemoSeed do
       `"demo1234"`.
     * Idempotent: tiap baris dicari dulu by natural key (email, nama, judul,
       atau upsert identity); run kedua tidak menduplikasi.
-    * Total SELALU 1000: distribusi ada di `@counts`, dan `seed/0` raise bila
-      jumlah baris yang di-ensure bukan 1000 (menangkap perubahan skema).
+    * Total SELALU 1362: distribusi ada di `@counts`, dan `seed/0` raise bila
+      jumlah baris yang di-ensure bukan 1362 (menangkap perubahan skema).
     * TIDAK dipanggil dari `Josjob.Release.seed/0` — data demo tidak boleh
       ikut ter-seed otomatis tiap deploy. Jalankan script ini hanya di dev/demo.
 
-  Yang TIDAK masuk hitungan 1000 (sengaja, bukan kelupaan):
+  Yang TIDAK masuk hitungan 1362 (sengaja, bukan kelupaan):
 
     * Master data (countries, industries, professions, skills) — sudah di-seed
       `Josjob.Release.seed/0` dari modul `*Data`; script ini HANYA memakainya
@@ -39,6 +41,13 @@ defmodule JosjobLrn.DemoSeed do
       TIDAK punya Ash resource, jadi tidak ada jalur seed lewat Ash.
     * `payment_webhook_events` — log webhook Stripe; tidak bermakna sebagai
       data demo.
+    * RAG (`rag_embeddings`, `rag_cv_analyses`, `rag_job_matches`) — di-seed
+      oleh `JosjobRag.DemoSeeds` (termasuk embedding deterministik lokal);
+      runner `demo_seeds.exs` memanggil kedua seeder berurutan. Alasannya
+      struktural: `:josjob_lrn` tidak depend ke `:josjob_rag` (dan `:josjob_rt`
+      malah depend ke `:josjob_lrn`, jadi `JosjobRt.Message` tidak bisa
+      direferensikan dari sini — `chat_messages` di-seed lewat
+      `Repo.insert_all` schemaless, tanpa modul schema).
 
   Riwayat singkat: script ini pertama ditulis saat repo masih bernama lama,
   lalu ditulis ulang setelah `git pull` (12 Nov 2026) karena remote `dev`
@@ -49,10 +58,10 @@ defmodule JosjobLrn.DemoSeed do
   Catatan verifikasi: script ini ditulis dari definisi resource di repo
   (dicek satu per satu: atribut, action `accept`, dan identity — semua file
   resource yang dipakai terverifikasi rename-only dari versi lama, kecuali
-  `JosjobJob.Job` yang baru). BELUM sempat dieksekusi di VM ini (tidak ada
-  Elixir/Docker di sini) — jalankan sekali di mesin dev (`mix ecto.reset`
-  dulu bila DB sudah berisi data demo lama, atau biarkan idempotent-nya
-  bekerja) dan laporkan error bila ada.
+  `JosjobJob.Job` yang baru). BELUM sempat dieksekusi terhadap DB apa pun
+  (tidak ada Postgres di VM ini) — jalankan sekali di mesin dev
+  (`mix ecto.reset` dulu bila DB sudah berisi data demo lama, atau biarkan
+  idempotent-nya bekerja) dan laporkan error bila ada.
   """
   require Ash.Query
 
@@ -61,14 +70,24 @@ defmodule JosjobLrn.DemoSeed do
   alias Josjob.Orgs.{Industry, Membership, Organization, Skill}
   alias Josjob.Payments.{Customer, Payment, Price, Product, Subscription}
   alias Josjob.Rbac.{Catalog, MembershipRole, Provisioning, Role}
+  alias Josjob.Repo
   alias JosjobDoc.Documents.{Document, DocumentAccessGrant}
-  alias JosjobJob.Job
+  alias JosjobJob.Application, as: JobApplication
+  alias JosjobJob.{ApplicationEvent, CurriculumVitae, CvProfile, Job}
+
+  alias JosjobLrn.Coaching.Booking, as: CoachBooking
+  alias JosjobLrn.Coaching.Profile, as: CoachProfile
+  alias JosjobLrn.Coaching.Slot, as: CoachSlot
+  alias JosjobLrn.Certificates.Certificate
+  alias JosjobLrn.CourseAwards
 
   alias JosjobLrn.Learning.{
     Class,
     Course,
     CourseIndustry,
+    CourseLesson,
     CourseOrganization,
+    CourseStudy,
     Enrollment,
     Section,
     SectionOrganization
@@ -78,8 +97,8 @@ defmodule JosjobLrn.DemoSeed do
   @email_domain "josjob.test"
   @rand_seed {42, 7, 2026}
 
-  # Distribusi 1000 baris. Ubah di sini (dan hanya di sini) bila perlu;
-  # `seed/0` akan raise bila totalnya bukan 1000.
+  # Distribusi 1362 baris. Ubah di sini (dan hanya di sini) bila perlu;
+  # `seed/0` akan raise bila totalnya bukan 1362.
   @counts [
     organizations: 10,
     users: 160,
@@ -102,22 +121,33 @@ defmodule JosjobLrn.DemoSeed do
     payments: 10,
     section_organizations: 12,
     course_organizations: 42,
-    course_industries: 60
+    course_industries: 60,
+    coaching_profiles: 12,
+    coaching_slots: 24,
+    coaching_bookings: 12,
+    learner_certificates: 24,
+    candidate_cv_profiles: 50,
+    job_applications: 30,
+    job_application_events: 30,
+    chat_messages: 24,
+    course_lessons: 84,
+    course_studies: 60,
+    course_awards: 12
   ]
 
   @doc "Distribusi default (jumlah baris per tabel)."
   def counts, do: @counts
 
-  @doc "Total baris yang di-seed (harus 1000)."
+  @doc "Total baris yang di-seed (harus 1362)."
   def total, do: Enum.sum(Keyword.values(@counts))
 
   @doc """
-  Seed 1000 baris data demo. Opts:
+  Seed 1362 baris data demo. Opts:
 
     * `:counts` — keyword override, mis. `seed(counts: [users: 50])`.
     * `:rand_seed` — tuple seed `:rand`, default `{42, 7, 2026}`.
 
-  Mengembalikan map `%{tabel => jumlah}` bila sukses; raise bila total != 1000.
+  Mengembalikan map `%{tabel => jumlah}` bila sukses; raise bila total != 1362.
   """
   def seed(opts \\ []) do
     counts = Keyword.merge(@counts, Keyword.get(opts, :counts, []))
@@ -152,6 +182,26 @@ defmodule JosjobLrn.DemoSeed do
     course_orgs_count = seed_course_orgs(counts[:course_organizations], courses, course_orgs)
     course_industries_count = seed_course_industries(counts[:course_industries], courses)
 
+    # Tabel baru (Nov 2026). Urutan penting: lessons sebelum studies, studies
+    # sebelum awards (award hanya untuk study yang fully completed); cv_profiles
+    # sebelum applications (snapshot lamaran dibaca dari CV); applications
+    # sebelum events + chat.
+    coaches = seed_coaching_profiles(counts[:coaching_profiles], users)
+    slots = seed_coaching_slots(counts[:coaching_slots], coaches)
+    bookings_count = seed_coaching_bookings(counts[:coaching_bookings], slots, users)
+    certificates_count = seed_certificates(counts[:learner_certificates], users)
+    cv_profiles = seed_cv_profiles(counts[:candidate_cv_profiles], users)
+    lessons = seed_lessons(counts[:course_lessons], courses)
+    studies = seed_studies(counts[:course_studies], courses, users, lessons)
+    awards_count = seed_awards(counts[:course_awards], studies, users, courses)
+    active_jobs = Job |> Ash.Query.filter(status == "active") |> Ash.read!(authorize?: false)
+    applications = seed_applications(counts[:job_applications], users, active_jobs)
+
+    events_count =
+      seed_application_events(counts[:job_application_events], applications, active_jobs)
+
+    chat_count = seed_chat_messages(counts[:chat_messages], applications, active_jobs)
+
     result = %{
       organizations: length(orgs),
       users: length(users),
@@ -174,13 +224,24 @@ defmodule JosjobLrn.DemoSeed do
       payments: payments_count,
       section_organizations: section_orgs_count,
       course_organizations: course_orgs_count,
-      course_industries: course_industries_count
+      course_industries: course_industries_count,
+      coaching_profiles: length(coaches),
+      coaching_slots: length(slots),
+      coaching_bookings: bookings_count,
+      learner_certificates: certificates_count,
+      candidate_cv_profiles: length(cv_profiles),
+      job_applications: length(applications),
+      job_application_events: events_count,
+      chat_messages: chat_count,
+      course_lessons: length(lessons),
+      course_studies: length(studies),
+      course_awards: awards_count
     }
 
     total = Enum.sum(Map.values(result))
 
-    if total != 1000 do
-      raise "JosjobLrn.DemoSeed: total #{total}, harus 1000. Cek @counts."
+    if total != 1362 do
+      raise "JosjobLrn.DemoSeed: total #{total}, harus 1362. Cek @counts."
     end
 
     IO.puts("""
@@ -304,6 +365,63 @@ defmodule JosjobLrn.DemoSeed do
       "Branding untuk Bisnis Kecil",
       "Musik & Produksi Audio Rumahan"
     ]
+  }
+
+  # skill_tags per judul course (kolom `courses.skill_tags`, migrasi
+  # 20261126135335). Pola yang sama dengan `JosjobLrn.Seeds.@skill_tags` —
+  # bedanya judul di sini katalog demo berbahasa Indonesia, jadi map ini
+  # milik DemoSeed sendiri (tidak ada judul yang tumpang tindih).
+  @course_skill_tags %{
+    "Dasar Pemrograman Python" => ["Python", "Pemrograman", "Algoritma"],
+    "Pengembangan Web dengan Elixir" => ["Elixir", "Phoenix", "Pengembangan web"],
+    "Basis Data & SQL Praktis" => ["SQL", "Basis data", "PostgreSQL"],
+    "Jaringan Komputer untuk Pemula" => ["Jaringan komputer", "TCP/IP", "Keamanan jaringan"],
+    "Keamanan Siber Dasar" => ["Keamanan siber", "Kriptografi", "Phishing"],
+    "Analisis Data dengan Spreadsheet" => ["Analisis data", "Spreadsheet", "Visualisasi data"],
+    "Pengenalan Kecerdasan Buatan" => [
+      "Kecerdasan buatan",
+      "Machine learning",
+      "Prompt engineering"
+    ],
+    "Dasar Manajemen Proyek" => ["Manajemen proyek", "Perencanaan", "Agile"],
+    "Pemasaran Digital untuk UMKM" => ["Pemasaran digital", "Media sosial", "SEO"],
+    "Akuntansi Keuangan Dasar" => ["Akuntansi", "Laporan keuangan", "Pembukuan"],
+    "Kewirausahaan: Dari Ide ke Pasar" => ["Kewirausahaan", "Model bisnis", "Validasi pasar"],
+    "Manajemen SDM untuk Pemula" => ["Manajemen SDM", "Rekrutmen", "Kinerja karyawan"],
+    "Negosiasi & Komunikasi Bisnis" => ["Negosiasi", "Komunikasi bisnis", "Presentasi"],
+    "Perencanaan Bisnis Sederhana" => ["Perencanaan bisnis", "Anggaran", "Analisis pasar"],
+    "Pertolongan Pertama (P3K)" => ["Pertolongan pertama", "P3K", "Penanganan darurat"],
+    "Dasar Keperawatan Komunitas" => ["Keperawatan", "Kesehatan komunitas", "Perawatan pasien"],
+    "Gizi Seimbang & Pola Hidup Sehat" => ["Gizi", "Pola hidup sehat", "Diet seimbang"],
+    "Kesehatan Mental di Tempat Kerja" => ["Kesehatan mental", "Manajemen stres", "Wellbeing"],
+    "Pencegahan & Pengendalian Infeksi" => ["Pengendalian infeksi", "Higiene", "Kesehatan"],
+    "Perawatan Lansia di Rumah" => ["Perawatan lansia", "Home care", "Kesehatan"],
+    "Farmasi Dasar untuk Asisten Apoteker" => ["Farmasi", "Obat-obatan", "Apotek"],
+    "Layanan Tamu & Front Office" => ["Front office", "Layanan tamu", "Hospitality"],
+    "Tata Boga Dasar" => ["Tata boga", "Memasak", "Keamanan pangan"],
+    "Housekeeping Hotel" => ["Housekeeping", "Kebersihan hotel", "Hospitality"],
+    "Pemandu Wisata Lokal" => ["Pemandu wisata", "Pariwisata", "Budaya lokal"],
+    "Manajemen Acara & MICE" => ["Manajemen acara", "MICE", "Event planning"],
+    "Barista & Layanan Minuman" => ["Barista", "Kopi", "Layanan minuman"],
+    "Etika Layanan Pelanggan" => ["Layanan pelanggan", "Etika layanan", "Komunikasi"],
+    "Keselamatan Kerja (K3) Dasar" => ["K3", "Keselamatan kerja", "APD"],
+    "Membaca Gambar Teknik" => ["Gambar teknik", "AutoCAD", "Denah"],
+    "Tukang Bangunan: Fondasi & Dinding" => ["Konstruksi", "Fondasi", "Bata & dinding"],
+    "Instalasi Listrik Rumah Tangga" => [
+      "Instalasi listrik",
+      "Listrik rumah tangga",
+      "Kelistrikan"
+    ],
+    "Pengelasan Dasar" => ["Pengelasan", "Las listrik", "Logam"],
+    "Manajemen Proyek Konstruksi Kecil" => ["Manajemen proyek", "Konstruksi", "RAB"],
+    "Survey & Pengukuran Lahan" => ["Survey lahan", "Pengukuran", "Pemetaan"],
+    "Desain Grafis dengan Canva" => ["Desain grafis", "Canva", "Branding"],
+    "Fotografi Produk untuk UMKM" => ["Fotografi produk", "Fotografi", "Pencahayaan"],
+    "Menulis Konten & Copywriting" => ["Copywriting", "Menulis konten", "Content marketing"],
+    "Video Editing untuk Pemula" => ["Video editing", "Editing video", "Konten video"],
+    "Ilustrasi Digital Dasar" => ["Ilustrasi digital", "Desain", "Procreate"],
+    "Branding untuk Bisnis Kecil" => ["Branding", "Identitas merek", "Pemasaran"],
+    "Musik & Produksi Audio Rumahan" => ["Produksi audio", "Musik", "Recording"]
   }
 
   @paid_prices [4900, 9900, 19_900]
@@ -515,16 +633,30 @@ defmodule JosjobLrn.DemoSeed do
   end
 
   defp get_or_create_course(title, section, i) do
-    Course |> Ash.Query.filter(title == ^title and section_id == ^section.id) |> one() ||
-      create!(Course, :create, %{
-        title: title,
-        description: "Kursus demo: #{title}. Data sintetis (JosjobLrn.DemoSeed).",
-        is_active: true,
-        is_public: rem(i, 2) == 0,
-        price_cents: course_price(i),
-        currency: "usd",
-        section_id: section.id
-      })
+    tags = Map.get(@course_skill_tags, title, [])
+
+    case Course |> Ash.Query.filter(title == ^title and section_id == ^section.id) |> one() do
+      nil ->
+        create!(Course, :create, %{
+          title: title,
+          description: "Kursus demo: #{title}. Data sintetis (JosjobLrn.DemoSeed).",
+          skill_tags: tags,
+          is_active: true,
+          is_public: rem(i, 2) == 0,
+          price_cents: course_price(i),
+          currency: "usd",
+          section_id: section.id
+        })
+
+      # Backfill: course yang di-seed sebelum kolom skill_tags ada.
+      %Course{skill_tags: []} = course ->
+        course
+        |> Ash.Changeset.for_update(:update, %{skill_tags: tags})
+        |> Ash.update!(authorize?: false)
+
+      course ->
+        course
+    end
   end
 
   defp course_price(i) do
@@ -1034,5 +1166,523 @@ defmodule JosjobLrn.DemoSeed do
       end
     end)
     |> length()
+  end
+
+  # ---- coaching: profil, slot, booking ---------------------------------------
+
+  @coach_headlines [
+    "Pelatih Karier & Pengembangan Diri",
+    "Mentor Teknologi Informasi",
+    "Pelatih Bisnis & Kewirausahaan",
+    "Mentor Kesehatan & Keperawatan",
+    "Pelatih Hospitality & Pariwisata",
+    "Mentor Desain & Kreatif"
+  ]
+
+  @coach_expertise [
+    ["Pengembangan karier", "Persiapan wawancara", "CV & portofolio"],
+    ["Elixir", "Phoenix", "Pengembangan web"],
+    ["Manajemen proyek", "Kewirausahaan", "Pemasaran digital"],
+    ["Keperawatan", "Kesehatan komunitas", "P3K"],
+    ["Hospitality", "Layanan tamu", "Barista"],
+    ["Desain grafis", "Branding", "Copywriting"]
+  ]
+
+  defp seed_coaching_profiles(count, users) do
+    users
+    |> Enum.take(count)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {user, i} -> get_or_create_coach(user, i) end)
+  end
+
+  # Status dibiarkan default `:pending` (TIDAK di-approve) — sesuai
+  # `JosjobLrn.Coaching.Profile` (`status` default `:pending`).
+  defp get_or_create_coach(user, i) do
+    CoachProfile
+    |> Ash.Query.filter(user_id == ^user.id)
+    |> one() ||
+      CoachProfile
+      |> Ash.Changeset.for_create(:create, %{
+        display_name: user.full_name,
+        headline: Enum.at(@coach_headlines, rem(i - 1, length(@coach_headlines))),
+        bio:
+          "Pelatih demo (sintetis) di JosJob — sesi 1-on-1 seputar karier, keterampilan, dan persiapan kerja.",
+        expertise: Enum.at(@coach_expertise, rem(i - 1, length(@coach_expertise))),
+        session_minutes: Enum.at([30, 45, 60], rem(i - 1, 3))
+      })
+      |> Ash.Changeset.force_change_attribute(:user_id, user.id)
+      |> Ash.create!(authorize?: false)
+  end
+
+  # Slot demo mulai 7 Des 2026 09:00 UTC; tiap coach 2 slot, tiap slot 3 jam
+  # setelah slot sebelumnya (coach yang sama tidak pernah bentrok `starts_at`).
+  @slot_base ~U[2026-12-07 09:00:00Z]
+
+  defp seed_coaching_slots(count, coaches) do
+    wanted =
+      for {coach, ci} <- Enum.with_index(coaches),
+          n <- [1, 2],
+          do: {coach, ci, n}
+
+    wanted
+    |> Enum.take(count)
+    |> Enum.map(fn {coach, ci, n} ->
+      starts_at = DateTime.add(@slot_base, (ci * 2 + (n - 1)) * 3 * 3600, :second)
+      get_or_create_slot(coach, starts_at)
+    end)
+  end
+
+  # `:create` accept `[]` — coach_id/starts_at/ends_at di-force (pola yang
+  # sama dipakai `JosjobJob.Listings.create/3` untuk atribut non-accept).
+  defp get_or_create_slot(coach, starts_at) do
+    CoachSlot
+    |> Ash.Query.filter(coach_id == ^coach.id and starts_at == ^starts_at)
+    |> one() ||
+      CoachSlot
+      |> Ash.Changeset.for_create(:create, %{})
+      |> Ash.Changeset.force_change_attributes(%{
+        coach_id: coach.id,
+        starts_at: starts_at,
+        ends_at: DateTime.add(starts_at, coach.session_minutes * 60, :second)
+      })
+      |> Ash.create!(authorize?: false)
+  end
+
+  defp seed_coaching_bookings(count, slots, users) do
+    learners = users |> Enum.drop(12) |> Enum.take(12)
+
+    slots
+    |> Enum.take(count)
+    |> Enum.with_index()
+    |> Enum.map(fn {slot, i} ->
+      get_or_create_booking(slot, Enum.at(learners, rem(i, length(learners))), i)
+    end)
+    |> length()
+  end
+
+  # Get-or-create by slot_id: tiap slot demo hanya punya satu booking, dan
+  # partial unique index `one_confirmed_coaching_booking` melarang dua
+  # booking `:confirmed` di slot yang sama.
+  defp get_or_create_booking(slot, learner, i) do
+    CoachBooking
+    |> Ash.Query.filter(slot_id == ^slot.id)
+    |> one() ||
+      CoachBooking
+      |> Ash.Changeset.for_create(:create, %{})
+      |> Ash.Changeset.force_change_attributes(%{
+        slot_id: slot.id,
+        coach_id: slot.coach_id,
+        learner_id: learner.id,
+        starts_at: slot.starts_at,
+        ends_at: slot.ends_at,
+        status: booking_status(i)
+      })
+      |> Ash.create!(authorize?: false)
+  end
+
+  # 4 dari 6 confirmed, 1 completed, 1 cancelled. Status TIDAK di-accept
+  # action `:create` — di-force seperti `JosjobJob.CurriculumVitae.do_save/3`.
+  defp booking_status(i) do
+    case rem(i, 6) do
+      4 -> :completed
+      5 -> :cancelled
+      _ -> :confirmed
+    end
+  end
+
+  # ---- sertifikat learner ------------------------------------------------------
+
+  @certificate_titles [
+    "Sertifikat Kompetensi Kerja",
+    "Sertifikat Pelatihan Vokasi",
+    "Sertifikat Keahlian Digital",
+    "Sertifikat Manajemen Proyek",
+    "Sertifikat Bahasa Inggris Bisnis",
+    "Sertifikat Keselamatan Kerja (K3)",
+    "Sertifikat Desain Grafis",
+    "Sertifikat Tata Boga"
+  ]
+
+  @certificate_issuers [
+    "Badan Nasional Sertifikasi Profesi",
+    "Lembaga Pelatihan Kerja Nusantara",
+    "JosJob Learning Center",
+    "Kementerian Ketenagakerjaan"
+  ]
+
+  defp seed_certificates(count, users) do
+    users
+    |> Enum.drop(24)
+    |> Enum.take(count)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {user, i} -> get_or_create_certificate(user, i) end)
+    |> length()
+  end
+
+  defp get_or_create_certificate(user, i) do
+    title = Enum.at(@certificate_titles, rem(i - 1, length(@certificate_titles)))
+    issued_on = Date.add(~D[2026-01-15], (i - 1) * 7)
+
+    Certificate
+    |> Ash.Query.filter(user_id == ^user.id and title == ^title)
+    |> one() ||
+      Certificate
+      |> Ash.Changeset.for_create(:create, %{
+        title: title,
+        issuer: Enum.at(@certificate_issuers, rem(i - 1, length(@certificate_issuers))),
+        issued_on: issued_on,
+        expires_on: certificate_expires_on(i, issued_on),
+        credential_id: "CERT-DEMO-#{pad(i)}",
+        credential_url: "https://demo.#{@email_domain}/sertifikat/#{pad(i)}"
+      })
+      |> Ash.Changeset.force_change_attribute(:user_id, user.id)
+      |> Ash.create!(authorize?: false)
+  end
+
+  # 1 dari 3 tanpa tanggal kedaluwarsa (check `certificate_dates`:
+  # expires_on >= issued_on atau salah satunya null).
+  defp certificate_expires_on(i, issued_on) do
+    if rem(i, 3) == 0, do: nil, else: Date.add(issued_on, 3 * 365)
+  end
+
+  # ---- profil CV kandidat ------------------------------------------------------
+
+  @cv_headlines [
+    "Backend Developer",
+    "Frontend Developer",
+    "Data Analyst",
+    "Desainer Grafis",
+    "Digital Marketer",
+    "Customer Service",
+    "Akuntan",
+    "Perawat",
+    "Chef",
+    "Teknisi Listrik"
+  ]
+
+  defp seed_cv_profiles(count, users) do
+    skills = Skill |> Ash.read!(authorize?: false) |> Enum.map(& &1.name)
+
+    users
+    |> Enum.drop(90)
+    |> Enum.take(count)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {user, i} -> get_or_create_cv_profile(user, i, skills) end)
+  end
+
+  defp get_or_create_cv_profile(user, i, skills) do
+    CvProfile
+    |> Ash.Query.filter(user_id == ^user.id)
+    |> one() ||
+      CvProfile
+      |> Ash.Changeset.for_create(:create, %{
+        full_name: user.full_name,
+        headline: Enum.at(@cv_headlines, rem(i - 1, length(@cv_headlines))),
+        summary:
+          "Profil CV demo (sintetis) untuk #{user.full_name} — kandidat JosJob dengan pengalaman kerja dan pendidikan formal."
+      })
+      |> Ash.Changeset.force_change_attribute(:user_id, user.id)
+      |> Ash.Changeset.force_change_attribute(:cv_facts, cv_facts(i, skills))
+      |> Ash.create!(authorize?: false)
+  end
+
+  # Bentuk yang sama dipakai `JosjobRag.DemoSeeds` (dan dibaca
+  # `JosjobJob.CurriculumVitae.get_for/1`): cv_id + skills + experience +
+  # education + extraction. `cv_facts` TIDAK di-accept action `:create` —
+  # di-force seperti `JosjobJob.CurriculumVitae.do_save/3`.
+  defp cv_facts(i, skills) do
+    %{
+      "cv_id" => "cv_demo_#{pad(i)}",
+      "skills" => Enum.take_random(skills, 3),
+      "experience" => [
+        %{
+          "company" => Enum.at(@org_names, rem(i - 1, length(@org_names))),
+          "title" => "Staff",
+          "country" => "Indonesia",
+          "start_date" => "2022-01",
+          "end_date" => "2023-12"
+        }
+      ],
+      "education" => [
+        %{
+          "institution" => "Universitas Gadjah Mada",
+          "degree" => "S1",
+          "field" =>
+            Enum.at(["Informatika", "Manajemen", "Akuntansi", "Keperawatan"], rem(i - 1, 4)),
+          "country" => "Indonesia",
+          "start_date" => "2019",
+          "end_date" => "2023"
+        }
+      ],
+      "extraction" => %{
+        "status" => "done",
+        "provider" => "synthetic_demo",
+        "warnings" => ["Fictional seeded CV facts; no AI extraction was performed."]
+      }
+    }
+  end
+
+  # ---- kurikulum mandiri: lessons, studies, awards ------------------------------
+
+  defp seed_lessons(count, courses) do
+    wanted =
+      for {course, ci} <- Enum.with_index(courses),
+          n <- [1, 2],
+          do: {course, ci, n}
+
+    wanted
+    |> Enum.take(count)
+    |> Enum.map(fn {course, _ci, n} -> get_or_create_lesson(course, n) end)
+  end
+
+  defp get_or_create_lesson(course, 1) do
+    Repo.get_by(CourseLesson, course_id: course.id, position: 1) ||
+      Repo.insert!(%CourseLesson{
+        course_id: course.id,
+        module_title: "Modul 1 — Dasar",
+        title: "Pengenalan #{course.title}",
+        position: 1,
+        kind: "reading",
+        body: "Materi bacaan demo untuk #{course.title}. Data sintetis (JosjobLrn.DemoSeed)."
+      })
+  end
+
+  defp get_or_create_lesson(course, 2) do
+    Repo.get_by(CourseLesson, course_id: course.id, position: 2) ||
+      Repo.insert!(%CourseLesson{
+        course_id: course.id,
+        module_title: "Modul 2 — Latihan",
+        title: "Kuis #{course.title}",
+        position: 2,
+        kind: "quiz",
+        body: "",
+        questions: [
+          %{
+            "id" => "q1",
+            "prompt" => "Apa tujuan utama dari #{course.title}?",
+            "options" => [
+              "Memahami dasar-dasarnya",
+              "Menghafal semua istilah",
+              "Menghindari praktik langsung",
+              "Mengganti seluruh proses kerja"
+            ],
+            "correct_index" => 0
+          },
+          %{
+            "id" => "q2",
+            "prompt" => "Langkah apa yang paling tepat setelah mempelajari #{course.title}?",
+            "options" => [
+              "Langsung melamar tanpa latihan",
+              "Berlatih lewat studi kasus nyata",
+              "Mengabaikan materi lanjutan",
+              "Menghapus catatan belajar"
+            ],
+            "correct_index" => 1
+          }
+        ]
+      })
+  end
+
+  defp seed_studies(count, courses, users, lessons) do
+    lessons_by_course =
+      lessons
+      |> Enum.group_by(& &1.course_id)
+      |> Map.new(fn {course_id, ls} ->
+        {course_id, ls |> Enum.sort_by(& &1.position) |> Enum.map(& &1.id)}
+      end)
+
+    study_courses = Enum.take(courses, 30)
+
+    for i <- 0..(count - 1) do
+      course = Enum.at(study_courses, rem(i, length(study_courses)))
+      user = Enum.at(users, rem(i * 7, length(users)))
+      lesson_ids = Map.fetch!(lessons_by_course, course.id)
+      # 12 study pertama fully completed (semua lesson) -> dapat award;
+      # sisanya baru menyelesaikan lesson pertama. Pasangan (user, course)
+      # unik: periode lcm(30, 160) = 480 > 60.
+      completed = if i < 12, do: lesson_ids, else: Enum.take(lesson_ids, 1)
+      get_or_create_study(user, course, completed)
+    end
+  end
+
+  defp get_or_create_study(user, course, completed_lesson_ids) do
+    Repo.get_by(CourseStudy, user_id: user.id, course_id: course.id) ||
+      Repo.insert!(%CourseStudy{
+        user_id: user.id,
+        course_id: course.id,
+        completed_lesson_ids: completed_lesson_ids
+      })
+  end
+
+  defp seed_awards(count, studies, users, courses) do
+    users_by_id = Map.new(users, &{&1.id, &1})
+    courses_by_id = Map.new(courses, &{&1.id, &1})
+
+    studies
+    |> Enum.take(count)
+    |> Enum.map(fn study ->
+      # Unlocked: recipient_name + name_confirmed_at keduanya nil (check
+      # `certificate_name_confirmation`). Insert final lewat
+      # `JosjobLrn.CourseAwards.ensure/2` — snapshot skill_tags diambil dari
+      # course, dan trigger `protect_course_award` melarang update sesudahnya.
+      CourseAwards.ensure(
+        Map.fetch!(users_by_id, study.user_id),
+        Map.fetch!(courses_by_id, study.course_id)
+      )
+    end)
+    |> length()
+  end
+
+  # ---- lamaran, event lamaran, chat ----------------------------------------------
+
+  @application_statuses [
+    "applied",
+    "applied",
+    "applied",
+    "reviewing",
+    "interview",
+    "offer",
+    "hired",
+    "rejected",
+    "withdrawn",
+    "applied"
+  ]
+
+  defp seed_applications(count, users, active_jobs) do
+    # Kandidat = user demo091..demo120: mereka TIDAK punya membership
+    # (membership hanya demo001..demo090), jadi tidak mungkin jadi
+    # `created_by` job (demo001..demo060) atau pemegang `jobs:manage` —
+    # persis syarat `JosjobJob.Applications.submit/3` (job aktif, bukan
+    # lamaran sendiri). Pasangan (job, kandidat) unik: lcm(42, 30) = 210 > 30.
+    candidates = users |> Enum.drop(90) |> Enum.take(30)
+
+    for i <- 0..(count - 1) do
+      job = Enum.at(active_jobs, rem(i, length(active_jobs)))
+      candidate = Enum.at(candidates, rem(i, length(candidates)))
+      get_or_create_application(job, candidate, i)
+    end
+  end
+
+  defp get_or_create_application(job, candidate, i) do
+    status = Enum.at(@application_statuses, rem(i, length(@application_statuses)))
+
+    Repo.get_by(JobApplication, job_id: job.id, candidate_id: candidate.id) ||
+      Repo.insert!(%JobApplication{
+        job_id: job.id,
+        candidate_id: candidate.id,
+        status: status,
+        cover_letter:
+          "Saya tertarik melamar posisi #{job.title} karena latar belakang dan keterampilan saya sesuai dengan kebutuhan tim. Saya siap belajar dan berkontribusi. Terima kasih atas pertimbangannya.",
+        profile_snapshot: application_snapshot(candidate),
+        interview_at: application_interview_at(status)
+      })
+  end
+
+  # Snapshot yang sama dibuat `JosjobJob.Applications.submit/3`:
+  # `CurriculumVitae.get_for/1` tanpa `pdf_documents`, round-trip JSON.
+  defp application_snapshot(candidate) do
+    candidate
+    |> CurriculumVitae.get_for()
+    |> Map.drop([:pdf_documents])
+    |> Jason.encode!()
+    |> Jason.decode!()
+  end
+
+  # Produksi mengisi interview_at saat status pindah ke interview; offer/hired
+  # mempertahankannya. Tanggal 7 hari ke depan (syarat `advance/3`: harus
+  # di masa depan saat transisi).
+  defp application_interview_at(status) when status in ["interview", "offer", "hired"],
+    do: DateTime.add(DateTime.utc_now(), 7 * 86_400, :second)
+
+  defp application_interview_at(_status), do: nil
+
+  @application_event_notes %{
+    "applied" => "Lamaran diterima sistem.",
+    "reviewing" => "Lamaran sedang ditinjau tim rekrutmen.",
+    "interview" => "Jadwal wawancara ditentukan.",
+    "offer" => "Penawaran kerja dikirim ke kandidat.",
+    "hired" => "Kandidat diterima.",
+    "rejected" => "Lamaran tidak dilanjutkan.",
+    "withdrawn" => "Lamaran ditarik kandidat."
+  }
+
+  defp seed_application_events(count, applications, active_jobs) do
+    jobs_by_id = Map.new(active_jobs, &{&1.id, &1})
+
+    applications
+    |> Enum.take(count)
+    |> Enum.map(fn application ->
+      get_or_create_event(application, Map.fetch!(jobs_by_id, application.job_id))
+    end)
+    |> length()
+  end
+
+  # Satu event per lamaran, di status akhirnya (produksi menambah satu event
+  # tiap transisi; seed menyederhanakan jadi satu baris supaya hitungan
+  # tetap 30). Actor: kandidat untuk "applied", pembuat job untuk sisanya.
+  defp get_or_create_event(application, job) do
+    Repo.get_by(ApplicationEvent, application_id: application.id, status: application.status) ||
+      Repo.insert!(%ApplicationEvent{
+        application_id: application.id,
+        actor_id:
+          if(application.status == "applied",
+            do: application.candidate_id,
+            else: job.created_by
+          ),
+        status: application.status,
+        note: Map.fetch!(@application_event_notes, application.status),
+        scheduled_at: application.interview_at
+      })
+  end
+
+  @chat_bodies_candidate [
+    "Selamat pagi, saya ingin bertanya tentang tahapan seleksi lowongan ini.",
+    "Terima kasih atas kabar baiknya. Apakah ada dokumen tambahan yang perlu saya siapkan?",
+    "Apakah jadwal wawancara masih bisa digeser ke minggu depan?"
+  ]
+
+  @chat_bodies_employer [
+    "Selamat pagi, terima kasih sudah melamar. Tim kami sedang meninjau lamaran Anda.",
+    "Berkas Anda sudah lengkap. Kami akan menghubungi Anda untuk jadwal wawancara.",
+    "Baik, kami catat. Ada pertanyaan lain seputar lowongan ini?"
+  ]
+
+  defp seed_chat_messages(count, applications, active_jobs) do
+    jobs_by_id = Map.new(active_jobs, &{&1.id, &1})
+    threads = Enum.take(applications, 12)
+
+    rows =
+      for i <- 1..count do
+        application = Enum.at(threads, rem(i - 1, length(threads)))
+        job = Map.fetch!(jobs_by_id, application.job_id)
+
+        {sender_id, body} =
+          if rem(i, 2) == 1 do
+            {application.candidate_id, Enum.at(@chat_bodies_candidate, rem(div(i - 1, 2), 3))}
+          else
+            {job.created_by, Enum.at(@chat_bodies_employer, rem(div(i - 1, 2), 3))}
+          end
+
+        %{
+          application_id: application.id,
+          booking_id: nil,
+          sender_id: sender_id,
+          client_id: "demo_chat_#{pad(i)}",
+          body: body,
+          inserted_at:
+            DateTime.utc_now() |> DateTime.to_naive() |> NaiveDateTime.truncate(:microsecond)
+        }
+      end
+
+    # `JosjobRt.Message` TIDAK bisa dipakai di sini: `:josjob_rt` depend ke
+    # `:josjob_lrn` (siklus dep), jadi schema-nya tidak tersedia saat modul ini
+    # dikompilasi. `insert_all` schemaless + `on_conflict: :nothing` pada
+    # unique (sender_id, client_id) menjaga idempotency.
+    Repo.insert_all("chat_messages", rows,
+      on_conflict: :nothing,
+      conflict_target: [:sender_id, :client_id]
+    )
+
+    count
   end
 end
