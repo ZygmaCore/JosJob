@@ -47,7 +47,6 @@ class _AskaiPageState extends State<AskaiPage> {
   late String _mode = widget.initialMode;
   late String? _courseId = widget.courseId;
   final _question = TextEditingController();
-  final _search = TextEditingController();
   final _scroll = ScrollController();
   final _turns = <_Turn>[];
   List<EnrolledCourse> _courses = [];
@@ -55,6 +54,7 @@ class _AskaiPageState extends State<AskaiPage> {
   bool _includeCv = false, _busy = false, _loadingCourses = false;
   String? _error, _courseError;
   String? _pendingQuestion;
+  String? _clarificationFor;
   bool _settingsOpen = false;
   int _generation = 0;
   String? _account;
@@ -75,7 +75,6 @@ class _AskaiPageState extends State<AskaiPage> {
     if (_account != account || !Session.instance.isSignedIn) {
       _account = account;
       _question.clear();
-      _search.clear();
       _courses = [];
       _courseId = null;
       _includeCv = false;
@@ -92,6 +91,7 @@ class _AskaiPageState extends State<AskaiPage> {
       _busy = false;
       _error = null;
       _pendingQuestion = null;
+      _clarificationFor = null;
     });
   }
 
@@ -121,6 +121,7 @@ class _AskaiPageState extends State<AskaiPage> {
 
   Future<void> _ask() async {
     final question = _question.text.trim();
+    final clarificationFor = _clarificationFor;
     if (_busy ||
         question.isEmpty ||
         (_mode == 'learning' && _courseId == null)) {
@@ -146,8 +147,6 @@ class _AskaiPageState extends State<AskaiPage> {
       } else ...{
         if (widget.jobId != null) 'job_id': widget.jobId,
         'include_my_cv': _includeCv,
-        if (_search.text.trim().isNotEmpty)
-          'filters': {'q': _search.text.trim()},
       },
     };
     final requestId = const Uuid().v4();
@@ -158,6 +157,7 @@ class _AskaiPageState extends State<AskaiPage> {
           requestId: requestId,
           question: question,
           context: requestContext,
+          clarificationFor: clarificationFor,
         ),
       );
       if (!mounted ||
@@ -169,6 +169,9 @@ class _AskaiPageState extends State<AskaiPage> {
         _turns.add(_Turn(question, answer));
         if (_turns.length > 20) _turns.removeAt(0);
         _question.clear();
+        _clarificationFor = answer.status == 'needs_clarification'
+            ? _clarificationContext(clarificationFor, question)
+            : null;
       });
     } catch (e) {
       if (mounted && generation == _generation) {
@@ -192,6 +195,14 @@ class _AskaiPageState extends State<AskaiPage> {
         _scrollToBottom();
       }
     }
+  }
+
+  String _clarificationContext(String? previous, String question) {
+    final text = [?previous, question].join('\n');
+    final characters = text.runes.toList();
+    return String.fromCharCodes(
+      characters.skip(characters.length > 4000 ? characters.length - 4000 : 0),
+    );
   }
 
   Future<void> _openSource(AskaiCitation source) async {
@@ -248,7 +259,6 @@ class _AskaiPageState extends State<AskaiPage> {
     _generation++;
     Session.instance.removeListener(_sessionChanged);
     _question.dispose();
-    _search.dispose();
     _scroll.dispose();
     if (widget.api == null) _api.close();
     if (widget.coursesApi == null) _coursesApi.close();
@@ -763,7 +773,7 @@ class _AskaiPageState extends State<AskaiPage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Each message uses your selected sources, independently.',
+          'Ask naturally. I’ll ask if I need more detail.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 10, color: AppColors.body),
         ),
@@ -777,22 +787,7 @@ class _AskaiPageState extends State<AskaiPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.jobId != null)
-            const Chip(label: Text('Context: the selected job'))
-          else
-            TextField(
-              key: const ValueKey('askai-job-search'),
-              controller: _search,
-              maxLength: 120,
-              onChanged: (_) => _reset(),
-              style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                labelText: 'Role or skill to explore',
-                hintText: 'For example: Elixir',
-                counterText: '',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
+            const Chip(label: Text('Context: the selected job')),
           CheckboxListTile(
             key: const ValueKey('askai-cv-opt-in'),
             contentPadding: EdgeInsets.zero,

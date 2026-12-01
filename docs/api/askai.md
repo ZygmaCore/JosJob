@@ -1,6 +1,6 @@
 # AskAI API and operations
 
-AskAI answers independent learning and career questions from authorized JosJob evidence. The Flutter entry point is `/askai`, also available from the dashboard, Jobs, CV and course-material views. [The implementation plan](../plans/2026-12-01-askai-rag.md) records the scope and deferred work.
+AskAI answers learning and career questions from authorized JosJob evidence. The Flutter entry point is `/askai`, also available from the dashboard, Jobs, CV and course-material views. [The implementation plan](../plans/2026-12-01-askai-rag.md) records the scope and deferred work.
 
 ## Enable AskAI
 
@@ -66,7 +66,11 @@ sign-in.
 The floating-chat Chrome check also passed guest launcher → sign-in → Enter
 submission to NVIDIA, source rendering, close/reopen and desktop-to-mobile
 resize with the answer preserved and no uncaught browser errors. The full
-Flutter suite passes 141 tests, including draft/message retention on resize.
+Flutter suite passes 142 tests, including draft/message retention on resize.
+The natural-chat check answered an Elixir question without a role filter, asked
+which role an ambiguous salary question referred to, and used the role reply to
+answer that original question with citations. General questions do not require
+a target role when the available evidence can answer them directly.
 
 ## Add learning material
 
@@ -76,13 +80,33 @@ In the teacher workspace, upload a text PDF, TXT or Markdown file and select a c
 
 The reconciler discovers up to 100 new/changed course documents per minute. An authorized first question also ensures indexing intent exists. Oban performs extraction, Unicode passage splitting and optional embedding. Unchanged ready documents skip extraction. Replacing any document metadata invalidates its active version immediately; successful indexing publishes a complete current version. Deleting a document/account cascades indexed text. Reconciliation also removes indexes for detached/orphaned course documents.
 
+## Natural questions and role clarification
+
+The chat has no separate role input. AskAI uses a role or skill named in the
+message, and answers broad questions when available evidence is sufficient.
+When a target role is essential but missing, the model asks for it in the chat
+instead of assuming one of the retrieved jobs is the user’s target.
+
+Without a selected job or explicit API search filter, career retrieval searches
+public active job titles, requirements and descriptions using the question. It
+ranks up to 40 matches before selecting five, preserves location/work-mode and
+other explicit filters, and retains D23 ordering for opted-in CV comparisons.
+No AI or embedding calls are added to regular job discovery.
+
+A `needs_clarification` response contains a short question and no citations or
+links. The next reply carries only the pending user clarification context,
+bounded to 4,000 characters. It clears after a substantive answer, new chat or
+context/account change. Other earlier messages remain display-only; they are
+not sent as general conversation history. Sourced factual answers still require
+validated citations. Genuinely unavailable evidence remains an honest empty state.
+
 ## Ask a question
 
 The Flutter app has a bottom-right AskAI launcher that opens an animated chat
 panel on the left. The underlying page stays in place. On phones the panel
 fills the screen and keeps its message composer above the keyboard. Messages
 use chat bubbles with clickable source links; learning/career selection stays
-visible and context/CV options are behind **Chat context**. Enter sends a
+visible and course/CV options are behind **Chat context**. Enter sends a
 message and Shift+Enter inserts a line break.
 
 Close, Escape and clicking outside dismiss the panel. Reopening the launcher
@@ -119,9 +143,9 @@ Allowed filters are `q`, `location`, `industry`, `employment_type` and `work_mod
 
 `include_my_cv` defaults to false. Opt-in sends only the authenticated user's saved reviewed skills to the model, with the existing deterministic job-specific skill comparison. It sends no PDF, contact fields or another user's profile. Missing skills remain advisory. Accessible catalog descriptions may support course recommendations; these do not grant access to course materials. Hiring/application snapshots and coaching conversations are excluded.
 
-Questions contain 1–2,000 characters. Context accepts only the documented fields; user/org/source owner overrides are rejected. There is one active request per user and a database-backed limit of ten questions per minute. Reusing an active request ID cannot start a second generation; reusing it with a different payload returns a conflict. Completed answers are not cached or resumable. The server deadline is 30 seconds and the client waits up to 35 seconds.
+Questions contain 1–2,000 characters. Optional top-level `clarification_for` contains 1–4,000 characters of pending user clarification context; it grants no source access. Context accepts only the documented fields; user/org/source owner overrides are rejected. There is one active request per user and a database-backed limit of ten questions per minute. Reusing an active request ID cannot start a second generation; reusing it with a different payload returns a conflict. Completed answers are not cached or resumable. The server deadline is 30 seconds and the client waits up to 35 seconds.
 
-Success returns `data` with `request_id`, `mode`, `status`, `answer`, `citations`, `retrieval_method`, `cv_context`, `provider` and `model`. Status is `answered` or `insufficient_context`; CV context is `off`, `included` or `missing`. Citation IDs such as `S1` are generated from retrieved records and checked against inline references before an answer is accepted.
+Success returns `data` with `request_id`, `mode`, `status`, `answer`, `citations`, `retrieval_method`, `cv_context`, `provider` and `model`. Status is `answered`, `needs_clarification` or `insufficient_context`; CV context is `off`, `included` or `missing`. Citation IDs such as `S1` are generated from retrieved records and checked against inline references before an answer is accepted.
 
 Each citation includes `id`, `kind`, `source_id`, `title`, `excerpt`, `route` and a revision hash. Learning citations also include version metadata. Page numbers are omitted because the extractor does not yet preserve verified page locations. Flutter renders generated answer text without activating model-supplied links.
 
@@ -154,4 +178,4 @@ Before enabling for a cohort, run a manual check with the chosen Gemini and rout
 
 Telemetry event `[:josjob, :askai, :question]` records duration/citation count and safe request ID, mode, provider/model, retrieval method and success/error metadata. Questions, CV facts and passage text are not logged or saved as chat history. Rate-limit rows retain only the latest request ID/payload hash and counters per user. The Flutter transcript is memory-only, capped at 20 turns and cleared on context/account changes.
 
-Rollback sets `ASKAI_ENABLED=false` and restarts the backend. Pending indexing/reconciliation workers check the flag before work. Keep additive tables for diagnosis; existing CV, ranking, applications and chat endpoints continue independently. Streaming, contextual follow-ups, saved history, OCR, transcripts and automated actions remain deferred.
+Rollback sets `ASKAI_ENABLED=false` and restarts the backend. Pending indexing/reconciliation workers check the flag before work. Keep additive tables for diagnosis; existing CV, ranking, applications and chat endpoints continue independently. Streaming, general conversational follow-ups, saved history, OCR, transcripts and automated actions remain deferred.

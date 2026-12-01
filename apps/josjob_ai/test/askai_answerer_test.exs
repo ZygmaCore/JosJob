@@ -156,6 +156,28 @@ defmodule JosjobAi.Askai.AnswererTest do
              )
   end
 
+  test "NVIDIA can ask for missing information without inventing evidence" do
+    Application.put_env(:josjob_ai, :askai, provider: :nvidia, nvidia_key: "test")
+
+    http = fn _, opts ->
+      assert "needs_clarification" in opts[:json].response_format.json_schema.schema.properties.status.enum
+
+      content =
+        Jason.encode!(%{
+          status: "needs_clarification",
+          answer: "Which role would you like to explore?",
+          citations: []
+        })
+
+      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}}]}}}
+    end
+
+    assert {:ok, %{status: "needs_clarification", citation_ids: []}} =
+             Answerer.generate(%{message: "What skills should I learn?", selected_job: false}, [],
+               http: http
+             )
+  end
+
   test "malformed and oversized generated content is rejected" do
     Application.put_env(:josjob_ai, :askai, api_key: "test")
 

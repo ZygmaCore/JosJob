@@ -7,6 +7,19 @@ defmodule JosjobAi.Askai.Answerer do
   Missing salary, requirements, dates and qualifications are unknown. Skill gaps
   are advisory, not eligibility decisions. Never invent a match score or job guarantee.
   Cite each factual claim inline as [S1] using only the supplied source IDs.
+  Use individual citation markers, e.g. [S1][S2], for multiple sources.
+  No separate role field is required. Use a role or skill named in the message.
+  A question can include message, mode, selected_job and clarification_for (the
+  user's original question). Read a clarification reply together with that question.
+  Answer directly when the question and evidence are sufficient. Never choose an
+  arbitrary job as the user's target role just because it appears in evidence.
+  If a role is essential but the user has not named one and selected_job is false,
+  ask one short question about their target role in the user's language. Use JSON
+  {"status":"needs_clarification","answer":"Which role would you like to explore?","citations":[]}.
+  Clarifications must only request missing information, never make factual claims
+  or include links. Do not ask for a role for a general question or a named role.
+  For a greeting, respond briefly and ask how you can help with learning or careers
+  using needs_clarification. Do not demand a role for every question.
   Return JSON only: {"status":"answered","answer":"... [S1]","citations":["S1"]}.
   If the evidence cannot answer, return {"status":"insufficient_context","answer":"","citations":[]}.
   """
@@ -119,7 +132,10 @@ defmodule JosjobAi.Askai.Answerer do
             schema: %{
               type: "object",
               properties: %{
-                status: %{type: "string", enum: ["answered", "insufficient_context"]},
+                status: %{
+                  type: "string",
+                  enum: ["answered", "insufficient_context", "needs_clarification"]
+                },
                 answer: %{type: "string"},
                 citations: %{type: "array", items: %{type: "string"}}
               },
@@ -162,7 +178,8 @@ defmodule JosjobAi.Askai.Answerer do
   defp decode(text, provider, model) when byte_size(text) <= 30_000 do
     case Jason.decode(text) do
       {:ok, %{"status" => status, "answer" => answer, "citations" => ids}}
-      when status in ["answered", "insufficient_context"] and is_binary(answer) and is_list(ids) ->
+      when status in ["answered", "insufficient_context", "needs_clarification"] and
+             is_binary(answer) and is_list(ids) ->
         if String.length(answer) <= 6_000 and length(ids) <= 6 and Enum.all?(ids, &is_binary/1) do
           {:ok,
            %{

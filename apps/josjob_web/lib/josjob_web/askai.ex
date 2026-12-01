@@ -37,6 +37,12 @@ defmodule JosjobWeb.Askai do
         else: ~w(mode job_id include_my_cv filters)
 
     filters = Map.get(context, "filters", %{})
+    clarification = params["clarification_for"]
+
+    valid_clarification? =
+      is_nil(clarification) or
+        (is_binary(clarification) and String.valid?(clarification) and
+           String.length(String.trim(clarification)) in 1..4_000)
 
     valid_context? =
       context["mode"] in ["learning", "career"] and Map.keys(context) -- allowed == [] and
@@ -46,10 +52,16 @@ defmodule JosjobWeb.Askai do
         Map.keys(filters) -- @filters == [] and
         Enum.all?(Map.values(filters), &(is_binary(&1) and byte_size(&1) <= 240))
 
-    if uuid?(id) and valid_context? and String.valid?(question) and
+    if uuid?(id) and valid_context? and valid_clarification? and String.valid?(question) and
          String.length(String.trim(question)) in 1..2_000 and
-         Map.keys(params) -- ~w(request_id question context) == [] do
-      {:ok, %{id: elem(Ecto.UUID.cast(id), 1), question: String.trim(question), context: context}}
+         Map.keys(params) -- ~w(request_id question context clarification_for) == [] do
+      {:ok,
+       %{
+         id: elem(Ecto.UUID.cast(id), 1),
+         question: String.trim(question),
+         context: context,
+         clarification_for: if(clarification, do: String.trim(clarification))
+       }}
     else
       {:error, :invalid_params}
     end
@@ -95,16 +107,26 @@ defmodule JosjobWeb.Askai do
 
   defp load(user, request) do
     if request.context["mode"] == "learning",
-      do: LearningContext.load(user, request.context, request.question),
-      else: CareerContext.load(user, request.context, request.question)
+      do: LearningContext.load(user, request.context, lookup_question(request)),
+      else: CareerContext.load(user, request.context, lookup_question(request))
   end
 
-  defp generate(_user, request, %{evidence: []} = context),
+  defp generate(_user, %{context: %{"mode" => "learning"}} = request, %{evidence: []} = context),
     do: {:ok, response(request, context, nil, [])}
 
   defp generate(user, request, context) do
     generator = Application.get_env(:josjob_web, :askai_answerer, JosjobAi.Askai.Answerer)
-    generated = generator.generate(request.question, context.evidence)
+
+    generated =
+      generator.generate(
+        %{
+          message: request.question,
+          clarification_for: request.clarification_for,
+          mode: request.context["mode"],
+          selected_job: not is_nil(request.context["job_id"])
+        },
+        context.evidence
+      )
 
     if current?(user, request, context.evidence) do
       case generated do
@@ -123,7 +145,7 @@ defmodule JosjobWeb.Askai do
     if request.context["mode"] == "learning" do
       LearningContext.current?(user, request.context, evidence)
     else
-      case CareerContext.load(user, request.context, request.question) do
+      case CareerContext.load(user, request.context, lookup_question(request)) do
         {:ok, current} ->
           Enum.all?(evidence, fn item ->
             Enum.any?(
@@ -142,7 +164,11 @@ defmodule JosjobWeb.Askai do
   def validate_citations(%{status: "answered", answer: answer, citation_ids: ids}, evidence)
       when is_binary(answer) and is_list(ids) do
     inline =
-      Regex.scan(~r/\[(S\d+)\]/, answer, capture: :all_but_first) |> List.flatten() |> Enum.uniq()
+      Regex.scan(~r/\[((?:S\d+)(?:\s*,\s*S\d+)*)\]/, answer, capture: :all_but_first)
+      |> List.flatten()
+      |> Enum.flat_map(&Regex.scan(~r/S\d+/, &1))
+      |> List.flatten()
+      |> Enum.uniq()
 
     allowed = Enum.map(evidence, & &1.id)
 
@@ -152,15 +178,36 @@ defmodule JosjobWeb.Askai do
 
   def validate_citations(_, _), do: []
 
+  defp lookup_question(request),
+    do:
+      Enum.join(
+        Enum.reject([request.question, Map.get(request, :clarification_for)], &is_nil/1),
+        " "
+      )
+
+  defp clarification?(%{status: "needs_clarification", answer: answer, citation_ids: []})
+       when is_binary(answer) do
+    String.length(String.trim(answer)) in 1..600 and
+      not Regex.match?(~r/https?:|www\.|\[S\d+\]/iu, answer)
+  end
+
+  defp clarification?(_), do: false
+
   defp response(request, context, generated, citations) do
     answered? = citations != []
+    clarification? = clarification?(generated)
 
     %{
       request_id: request.id,
       mode: request.context["mode"],
-      status: if(answered?, do: "answered", else: "insufficient_context"),
+      status:
+        cond do
+          answered? -> "answered"
+          clarification? -> "needs_clarification"
+          true -> "insufficient_context"
+        end,
       answer:
-        if(answered?,
+        if(answered? or clarification?,
           do: generated.answer,
           else:
             "I couldn't find enough evidence in your available sources. Try a more specific question or choose another context."

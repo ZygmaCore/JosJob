@@ -14,14 +14,16 @@ the current files when code changes.
 
 AskAI update, 2026-12-01 (working tree based on
 `1157bdba404d760d12f1a32402555acb4d056651`): `/api/askai/questions` and Flutter
-`/askai` now connect independent Learning and Career questions to authorized
+`/askai` now connect Learning and Career questions to authorized
 evidence and cited generation. Learning uses canonical course documents,
 Oban indexing and separate pgvector passage tables; Career reads public active
 jobs, accessible course descriptions and explicitly selected owned CV skills.
 Normal D23 discovery still makes no AI/embedding calls. AskAI defaults off until
 configured. Its bottom-right launcher opens a left-side chat overlay without
 leaving the current page; course/job actions share that panel, and `/askai`
-deep links still work. See [the AskAI API and operations guide](api/askai.md) for setup,
+deep links still work. Career retrieval uses the message itself without a role
+field. The model can ask for missing details and use a bounded clarification
+reply; other earlier messages remain display-only. See [the AskAI API and operations guide](api/askai.md) for setup,
 admission, verification and deployment checks. The historical Atomic ingestion
 path below remains separate and is not used for AskAI authorization.
 

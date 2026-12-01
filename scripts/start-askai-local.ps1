@@ -17,6 +17,18 @@ $composeArgs = @(
 & docker @composeArgs up -d --no-build paradedb josjob_ragpdf josjob_fe josjob_be
 if ($LASTEXITCODE -ne 0) { throw 'The local AskAI stack could not be started.' }
 
+$apiReady = $false
+$readyDeadline = [DateTime]::UtcNow.AddSeconds(30)
+while (-not $apiReady -and [DateTime]::UtcNow -lt $readyDeadline) {
+    try {
+        $null = Invoke-WebRequest -Uri 'http://localhost:4000/api/jobs?page_size=1' -UseBasicParsing -TimeoutSec 2
+        $apiReady = $true
+    } catch {
+        Start-Sleep -Milliseconds 500
+    }
+}
+if (-not $apiReady) { throw 'The backend did not become ready within 30 seconds.' }
+
 $webBundle = Join-Path $repoRoot 'apps/josjob_fe/build/web'
 if (Test-Path -LiteralPath (Join-Path $webBundle 'index.html')) {
     $frontendId = & docker @composeArgs ps -q josjob_fe

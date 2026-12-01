@@ -21,6 +21,7 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
 
       Application.delete_env(:josjob_web, :askai_test_pid)
       Application.delete_env(:josjob_web, :askai_test_hook)
+      Application.delete_env(:josjob_web, :askai_test_answer)
     end)
 
     user = user!()
@@ -168,6 +169,124 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
     end
 
     refute_receive {:evidence, _}
+  end
+
+  test "a role in the question retrieves older listings without a role filter", c do
+    target =
+      job!(c.org, c.employer, %{
+        "title" => "Elixir Engineer",
+        "requirements" => ["Elixir", "Phoenix"]
+      })
+
+    for _ <- 1..7 do
+      job!(c.org, c.employer, %{
+        "title" => "Accountant",
+        "description" => "Prepare tax reports",
+        "requirements" => ["Accounting"]
+      })
+    end
+
+    hidden = job!(c.org, c.employer, %{"title" => "Elixir Engineer", "status" => "draft"})
+    request = payload() |> Map.put("question", "What skills do I need for an Elixir role?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", request)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["status"] == "answered"
+    assert Enum.any?(data["citations"], &(&1["source_id"] == target.id))
+    refute Enum.any?(data["citations"], &(&1["source_id"] == hidden.id))
+  end
+
+  test "clarification is a chat question and its reply includes the original request", c do
+    Application.put_env(:josjob_web, :askai_test_answer, %{
+      status: "needs_clarification",
+      answer: "Which role would you like to explore?",
+      citation_ids: [],
+      provider: "fixture",
+      model: "fixture"
+    })
+
+    request = payload() |> Map.put("question", "What skills should I build?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", request)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["status"] == "needs_clarification"
+    assert data["answer"] == "Which role would you like to explore?"
+    assert data["citations"] == []
+
+    Application.delete_env(:josjob_web, :askai_test_answer)
+
+    reply =
+      payload()
+      |> Map.put("question", "Elixir developer")
+      |> Map.put("clarification_for", "What skills should I build?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", reply)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["status"] == "answered"
+
+    assert_receive {:askai_question,
+                    %{
+                      message: "Elixir developer",
+                      clarification_for: "What skills should I build?",
+                      selected_job: false
+                    }}
+
+    for invalid <- [[], %{}, String.duplicate("x", 4001)] do
+      request = payload() |> Map.put("clarification_for", invalid)
+
+      assert c.conn
+             |> auth(c.user)
+             |> post(~p"/api/askai/questions", request)
+             |> json_response(422)
+    end
+  end
+
+  test "grouped citation markers still require every source to exist" do
+    evidence = [%{id: "S1"}, %{id: "S2"}]
+
+    assert JosjobWeb.Askai.validate_citations(
+             %{status: "answered", answer: "Skills [S1, S2]", citation_ids: ["S1", "S2"]},
+             evidence
+           ) == evidence
+
+    assert JosjobWeb.Askai.validate_citations(
+             %{status: "answered", answer: "Skills [S1, S9]", citation_ids: ["S1", "S9"]},
+             evidence
+           ) == []
+
+    assert JosjobRag.Askai.CareerSearch.terms(
+             "What skills do I need for an Elixir developer role? Cite your sources."
+           ) == ["elixir"]
+  end
+
+  test "clarifying questions cannot bypass citation validation for claims or links", c do
+    for {text, ids} <- [{"A claim [S1]", ["S1"]}, {"Visit https://example.com", []}] do
+      Application.put_env(:josjob_web, :askai_test_answer, %{
+        status: "needs_clarification",
+        answer: text,
+        citation_ids: ids,
+        provider: "fixture",
+        model: "fixture"
+      })
+
+      assert ask(c, %{"mode" => "career", "job_id" => c.job.id})["data"]["status"] ==
+               "insufficient_context"
+    end
   end
 
   test "no saved CV and no evidence produce honest states", c do

@@ -32,6 +32,7 @@ class AskaiApi extends WorkflowClient {
     required String requestId,
     required String question,
     required Map<String, dynamic> context,
+    String? clarificationFor,
   }) async => AskaiAnswer.fromJson(
     (await request(
           'POST',
@@ -41,6 +42,7 @@ class AskaiApi extends WorkflowClient {
             'request_id': requestId,
             'question': question,
             'context': context,
+            'clarification_for': ?clarificationFor,
           },
         ))['data']
         as Map<String, dynamic>,

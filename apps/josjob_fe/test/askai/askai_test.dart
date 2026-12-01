@@ -178,6 +178,73 @@ void main() {
     );
   });
 
+  testWidgets(
+    'asks naturally without a role field and carries a clarification reply',
+    (tester) async {
+      desktop(tester);
+      final requests = <Map>[];
+      final api = AskaiApi(
+        client: MockClient((request) async {
+          requests.add(jsonDecode(request.body) as Map);
+          if (requests.length == 1) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'status': 'needs_clarification',
+                  'answer': 'Which role would you like to explore?',
+                  'citations': [],
+                  'retrieval_method': 'structured',
+                  'cv_context': 'off',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode(answer()), 200);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AskaiPage(api: api, authorize: authorize),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('askai-settings')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('askai-job-search')), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('askai-question')),
+        'What skills should I build?',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('askai-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Which role would you like to explore?'),
+        findsOneWidget,
+      );
+      expect((requests.first['context'] as Map).containsKey('filters'), false);
+      await tester.enterText(
+        find.byKey(const ValueKey('askai-question')),
+        'Elixir developer',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('askai-submit')));
+      await tester.pumpAndSettle();
+      expect(requests.last['clarification_for'], 'What skills should I build?');
+      expect(requests.last['question'], 'Elixir developer');
+      expect(find.text('A grounded answer [S1].'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('askai-question')),
+        'Another question',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('askai-submit')));
+      await tester.pumpAndSettle();
+      expect(requests.last.containsKey('clarification_for'), false);
+    },
+  );
+
   testWidgets('changing mode discards an in-flight answer', (tester) async {
     desktop(tester);
     final pending = Completer<http.Response>();

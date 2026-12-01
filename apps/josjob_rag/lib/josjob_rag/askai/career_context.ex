@@ -3,13 +3,13 @@ defmodule JosjobRag.Askai.CareerContext do
   alias JosjobJob.{CurriculumVitae, Listings}
   alias JosjobLrn.Learning
   alias JosjobRag.{ApplicationSuggestions, CandidateProfile, CategoryRanking, Text}
-  alias JosjobRag.Askai.Evidence
+  alias JosjobRag.Askai.{CareerSearch, Evidence}
 
   def load(user, context, question) do
     include_cv? = context["include_my_cv"] == true
     cv = if include_cv?, do: saved_cv(user), else: nil
 
-    with {:ok, jobs} <- jobs(user, context, cv) do
+    with {:ok, jobs} <- jobs(user, context, cv, question) do
       suggestions =
         if include_cv? and context["job_id"] do
           case ApplicationSuggestions.get(user, context["job_id"]) do
@@ -21,7 +21,7 @@ defmodule JosjobRag.Askai.CareerContext do
       org_ids = user |> Josjob.Authz.member_orgs() |> Enum.map(& &1.id)
       courses = Learning.visible_courses(org_ids)
       query = get_in(context, ["filters", "q"]) || question
-      tokens = terms(query)
+      tokens = CareerSearch.terms(query)
       recommended = if suggestions, do: Enum.map(suggestions.courses, & &1.id), else: []
 
       courses =
@@ -55,22 +55,40 @@ defmodule JosjobRag.Askai.CareerContext do
     end
   end
 
-  defp jobs(_user, %{"job_id" => id}, _cv) do
+  defp jobs(_user, %{"job_id" => id}, _cv, _question) do
     case Listings.get(nil, id) do
       {:ok, %{status: "active"} = job} -> {:ok, [job]}
       _ -> {:error, :not_found}
     end
   end
 
-  defp jobs(user, context, cv) do
+  defp jobs(user, context, cv, question) do
     filters = Map.merge(context["filters"] || %{}, %{"scope" => "browse", "page_size" => 10})
     # With no CV opt-in, even the user's usual private ranking facts are excluded.
     result = if cv, do: CategoryRanking.list(user, cv, filters), else: Listings.list(nil, filters)
 
     case result do
-      {:ok, page} -> {:ok, Enum.take(page.jobs, 5)}
-      {:error, {:invalid_params, _}} -> {:error, :invalid_params}
-      _ -> {:error, :unavailable}
+      {:ok, page} ->
+        if String.trim(filters["q"] || "") == "" do
+          with {:ok, matches} <- CareerSearch.jobs(question, filters) do
+            jobs = if matches == [], do: page.jobs, else: matches
+
+            jobs =
+              if cv && matches != [],
+                do: cv |> CategoryRanking.rank(jobs) |> Enum.map(& &1.job),
+                else: jobs
+
+            {:ok, Enum.take(jobs, 5)}
+          end
+        else
+          {:ok, Enum.take(page.jobs, 5)}
+        end
+
+      {:error, {:invalid_params, _}} ->
+        {:error, :invalid_params}
+
+      _ ->
+        {:error, :unavailable}
     end
   end
 
