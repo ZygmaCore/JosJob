@@ -444,6 +444,23 @@ defmodule JosjobWeb.Admin.CourseLive do
         type="checkbox"
         label="Public (all students can see it, no need to be an org member)"
       />
+      <.input
+        field={@form[:price_cents]}
+        type="number"
+        label="Price (USD cents — Stripe; empty or 0 = no USD price)"
+        placeholder="4900"
+        min="0"
+      />
+      <.input
+        field={@form[:price_cents_idr]}
+        type="number"
+        label="Price (IDR rupiah — Midtrans; empty or 0 = no IDR price)"
+        placeholder="799000"
+        min="0"
+      />
+      <p class="text-sm text-slate-500">
+        A course is free when both prices are empty/0. Set only one price to offer a single gateway, or both to let the student choose at checkout.
+      </p>
 
       <fieldset class="fieldset">
         <legend class="fieldset-legend">Industries</legend>

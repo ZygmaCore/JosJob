@@ -1,8 +1,9 @@
 defmodule Josjob.Payments.Payment do
   @moduledoc """
-  Catatan satu PaymentIntent Stripe (pembayaran sekali bayar). `status` menyimpan
-  status Stripe verbatim (string) supaya tahan terhadap status baru dari Stripe.
-  `amount` dalam satuan terkecil mata uang (mis. sen).
+  Catatan satu pembayaran sekali bayar. `gateway` membedakan asal: `:stripe`
+  (PaymentIntent) atau `:midtrans` (transaksi Snap). `status` menyimpan status
+  gateway verbatim (string) supaya tahan terhadap status baru. `amount` dalam
+  satuan terkecil mata uang (sen untuk USD, rupiah untuk IDR).
   """
   use Ash.Resource,
     otp_app: :josjob,
@@ -17,7 +18,18 @@ defmodule Josjob.Payments.Payment do
   attributes do
     uuid_primary_key(:id)
 
-    attribute(:stripe_payment_intent_id, :string, allow_nil?: false, public?: true)
+    # Gateway asal pembayaran (default :stripe = perilaku lama).
+    attribute(:gateway, :atom,
+      constraints: [one_of: [:stripe, :midtrans]],
+      default: :stripe,
+      public?: true
+    )
+
+    # Stripe: id PaymentIntent (wajib). Midtrans: nil — kuncinya `order_id`.
+    attribute(:stripe_payment_intent_id, :string, public?: true)
+    # Midtrans: order_id merchant (unik per gateway). Stripe: nil.
+    attribute(:order_id, :string, public?: true)
+
     attribute(:amount, :integer, public?: true)
     attribute(:currency, :string, default: "usd", public?: true)
     attribute(:status, :string, public?: true)
@@ -30,6 +42,9 @@ defmodule Josjob.Payments.Payment do
 
   identities do
     identity(:unique_stripe_payment_intent_id, [:stripe_payment_intent_id])
+    # Baris Stripe punya order_id nil; Postgres menganggap NULL berbeda-beda
+    # di unique index, jadi identitas ini hanya mengikat baris Midtrans.
+    identity(:unique_midtrans_order_id, [:gateway, :order_id])
   end
 
   relationships do
@@ -41,7 +56,9 @@ defmodule Josjob.Payments.Payment do
 
   actions do
     default_accept([
+      :gateway,
       :stripe_payment_intent_id,
+      :order_id,
       :amount,
       :currency,
       :status,
@@ -58,6 +75,22 @@ defmodule Josjob.Payments.Payment do
 
       accept([
         :stripe_payment_intent_id,
+        :amount,
+        :currency,
+        :status,
+        :description,
+        :metadata,
+        :customer_id
+      ])
+    end
+
+    create :upsert_midtrans do
+      upsert?(true)
+      upsert_identity(:unique_midtrans_order_id)
+
+      accept([
+        :gateway,
+        :order_id,
         :amount,
         :currency,
         :status,

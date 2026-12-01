@@ -46,7 +46,8 @@ class _Course {
   final List<String> industries; // industry names
   final String? section; // section (category) name
   final int classCount;
-  final int? priceCents; // null/0 = free
+  final int? priceCents; // null/0 = no USD price (Stripe)
+  final int? priceCentsIdr; // null/0 = no IDR price (Midtrans)
   final String currency;
 
   const _Course({
@@ -60,6 +61,7 @@ class _Course {
     required this.classCount,
     required this.currency,
     this.priceCents,
+    this.priceCentsIdr,
   });
 
   factory _Course.fromApi(CourseSummary c) => _Course(
@@ -72,6 +74,7 @@ class _Course {
     section: c.sectionName,
     classCount: c.classCount,
     priceCents: c.priceCents,
+    priceCentsIdr: c.priceCentsIdr,
     currency: c.currency,
   );
 
@@ -79,8 +82,20 @@ class _Course {
   String? get primaryIndustry =>
       industries.isNotEmpty ? industries.first : null;
 
-  bool get isFree => priceCents == null || priceCents! <= 0;
+  bool get isFree =>
+      (priceCents == null || priceCents! <= 0) &&
+      (priceCentsIdr == null || priceCentsIdr! <= 0);
 
-  /// e.g. "$49.00", or null when free.
-  String? get priceLabel => isFree ? null : formatPrice(priceCents!, currency);
+  /// e.g. "$49.00", or null when free. Prefers the USD price.
+  String? get priceLabel {
+    if (isFree) return null;
+    if (priceCents != null && priceCents! > 0) return formatPrice(priceCents!, currency);
+    return priceLabelIdr;
+  }
+
+  /// e.g. "IDR 799,000", or null when there is no IDR price.
+  String? get priceLabelIdr =>
+      (priceCentsIdr == null || priceCentsIdr! <= 0)
+          ? null
+          : formatPriceIdr(priceCentsIdr!);
 }

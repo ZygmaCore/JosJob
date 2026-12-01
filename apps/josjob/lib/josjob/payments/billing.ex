@@ -2,12 +2,15 @@ defmodule Josjob.Payments.Billing do
   @moduledoc """
   API publik domain pembayaran — dipanggil dari controller web.
 
-  Menggabungkan panggilan Stripe (`Stripe.Client`), persistensi lokal (`Sync`),
-  dan verifikasi webhook (`Stripe.Webhook`). Argumen `user` cukup map/struct
-  dengan field `:id` dan `:email` (mis. `Josjob.Accounts.User`).
+  Menggabungkan panggilan gateway (`Stripe.Client` / `Midtrans.Client`),
+  persistensi lokal (`Sync`), dan verifikasi webhook (`Stripe.Webhook` /
+  `Midtrans.Notification`). Argumen `user` cukup map/struct dengan field
+  `:id` dan `:email` (mis. `Josjob.Accounts.User`).
   """
   alias Josjob.Payments
   alias Josjob.Payments.{Sync, WebhookHandler}
+  alias Josjob.Payments.Midtrans.Client, as: MidtransClient
+  alias Josjob.Payments.Midtrans.Notification
   alias Josjob.Payments.Stripe.{Client, Webhook}
 
   @doc """
@@ -115,6 +118,86 @@ defmodule Josjob.Payments.Billing do
       {:ok, local}
     end
   end
+
+  @doc """
+  Buat transaksi Snap Midtrans untuk `user`. `opts` = `%{amount_idr:,
+  description:, metadata:}` (`amount_idr` integer rupiah). Baris `Payment`
+  lokal (gateway `:midtrans`, status `"pending"`) disimpan DULU supaya
+  `order_id` sudah terpetakan ke (class, user) sebelum klien membayar —
+  notifikasi webhook nanti tinggal mencocokkan order_id ini.
+
+  Mengembalikan `%{payment:, snap_token:, redirect_url:, order_id:}`.
+  """
+  def create_snap_transaction(user, %{amount_idr: amount_idr} = opts)
+      when is_integer(amount_idr) and amount_idr > 0 do
+    metadata = Map.merge(%{"user_id" => user.id}, opts[:metadata] || %{})
+    order_id = MidtransClient.build_order_id(metadata["class_id"], user.id)
+    description = opts[:description] || "JosJob course"
+
+    snap_params = %{
+      "transaction_details" => %{"order_id" => order_id, "gross_amount" => amount_idr},
+      # Nama item Midtrans max 50 karakter; jumlah item harus = gross_amount.
+      "item_details" => [
+        %{
+          "id" => metadata["course_id"] || metadata["class_id"] || order_id,
+          "price" => amount_idr,
+          "quantity" => 1,
+          "name" => String.slice(description, 0, 50)
+        }
+      ],
+      "customer_details" => %{
+        "first_name" => full_name(user),
+        "email" => to_string(user.email)
+      },
+      "credit_card" => %{"secure" => true}
+    }
+
+    with {:ok, snap} <- MidtransClient.create_snap_transaction(snap_params),
+         {:ok, payment} <-
+           Payments.upsert_midtrans_payment(
+             %{
+               gateway: :midtrans,
+               order_id: order_id,
+               amount: amount_idr,
+               currency: "idr",
+               status: "pending",
+               description: description,
+               metadata: metadata
+             },
+             authorize?: false
+           ) do
+      {:ok,
+       %{
+         payment: payment,
+         snap_token: snap["token"],
+         redirect_url: snap["redirect_url"],
+         order_id: order_id
+       }}
+    end
+  end
+
+  def create_snap_transaction(_user, _opts), do: {:error, :invalid_amount}
+
+  @doc "Ambil status transaksi Midtrans dari server (untuk verifikasi confirm)."
+  def get_midtrans_transaction(order_id) when is_binary(order_id),
+    do: MidtransClient.get_transaction_status(order_id)
+
+  @doc """
+  Verifikasi notifikasi Midtrans (signature SHA512) lalu proses secara
+  idempoten. `server_key` default dari config; dapat dioverride (mis. untuk
+  test). Mengembalikan `{:ok, %{notification:, payment:}}` supaya lapisan web
+  bisa menjalankan fulfilment lintas-domain (mis. membuat Enrollment) yang
+  tidak boleh dirujuk langsung oleh domain payments.
+  """
+  def handle_midtrans_notification(payload, server_key \\ MidtransClient.server_key()) do
+    with :ok <- Notification.verify_signature(payload, server_key),
+         {:ok, _status, payment} <- WebhookHandler.process_midtrans(payload) do
+      {:ok, %{notification: payload, payment: payment}}
+    end
+  end
+
+  defp full_name(%{full_name: name}) when is_binary(name) and name != "", do: name
+  defp full_name(_user), do: "JosJob User"
 
   @doc """
   Verifikasi payload webhook (signature) lalu proses secara idempoten.

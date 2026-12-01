@@ -78,6 +78,7 @@ defmodule JosjobWeb.Api.CatalogController do
       class_count: Enum.count(course.classes),
       price_cents: course.price_cents,
       currency: course.currency,
+      price_cents_idr: course.price_cents_idr,
       is_free: free?(course)
     }
   end
@@ -93,6 +94,7 @@ defmodule JosjobWeb.Api.CatalogController do
       industries: Enum.map(course.industries, &%{id: &1.id, name: &1.name}),
       price_cents: course.price_cents,
       currency: course.currency,
+      price_cents_idr: course.price_cents_idr,
       is_free: free?(course),
       materials:
         if(Enum.any?(classes, &material_access?(&1, user)),
@@ -103,8 +105,11 @@ defmodule JosjobWeb.Api.CatalogController do
     }
   end
 
-  # A course is free when it has no positive price.
-  defp free?(course), do: is_nil(course.price_cents) or course.price_cents <= 0
+  # A course is free when it has no positive price in either currency.
+  defp free?(course),
+    do:
+      (is_nil(course.price_cents) or course.price_cents <= 0) and
+        (is_nil(course.price_cents_idr) or course.price_cents_idr <= 0)
 
   defp section_json(nil), do: nil
   defp section_json(s), do: %{id: s.id, name: s.name}

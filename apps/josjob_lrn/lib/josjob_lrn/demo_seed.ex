@@ -633,6 +633,9 @@ defmodule JosjobLrn.DemoSeed do
   }
 
   @paid_prices [4900, 9900, 19_900]
+  # Harga IDR (rupiah) untuk Midtrans Snap — BUKAN konversi dari @paid_prices
+  # (di-set eksplisit, sejajar per indeks: 4900 -> 799_000 dst.).
+  @paid_prices_idr [799_000, 1_599_000, 3_199_000]
   @role_keys ["graduate", "worker", "teacher", "employer", "coordinator"]
   @goals ["Dapat kerja pertama", "Naik jabatan", "Pindah industri", "Belajar skill baru"]
   @locations ["Jakarta", "Bandung", "Surabaya", "Yogyakarta", "Remote"]
@@ -852,14 +855,21 @@ defmodule JosjobLrn.DemoSeed do
           is_active: true,
           is_public: rem(i, 2) == 0,
           price_cents: course_price(i),
+          price_cents_idr: course_price_idr(i),
           currency: "usd",
           section_id: section.id
         })
 
-      # Backfill: course yang di-seed sebelum kolom skill_tags ada.
+      # Backfill: course yang di-seed sebelum kolom skill_tags / harga IDR ada.
       %Course{skill_tags: []} = course ->
         course
         |> Ash.Changeset.for_update(:update, %{skill_tags: tags})
+        |> Ash.update!(authorize?: false)
+
+      # Backfill harga IDR untuk course demo lama yang belum punya.
+      %Course{price_cents_idr: nil} = course ->
+        course
+        |> Ash.Changeset.for_update(:update, %{price_cents_idr: course_price_idr(i)})
         |> Ash.update!(authorize?: false)
 
       course ->
@@ -869,6 +879,12 @@ defmodule JosjobLrn.DemoSeed do
 
   defp course_price(i) do
     if rem(i, 3) == 0, do: nil, else: Enum.at(@paid_prices, rem(i, length(@paid_prices)))
+  end
+
+  defp course_price_idr(i) do
+    if rem(i, 3) == 0,
+      do: nil,
+      else: Enum.at(@paid_prices_idr, rem(i, length(@paid_prices_idr)))
   end
 
   defp seed_classes(count, courses, course_orgs, users) do

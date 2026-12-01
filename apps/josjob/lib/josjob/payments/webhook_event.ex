@@ -1,8 +1,16 @@
 defmodule Josjob.Payments.WebhookEvent do
   @moduledoc """
-  Log event webhook Stripe untuk idempotensi. Kunci unik `stripe_event_id`
-  memastikan tiap event hanya diproses sekali (Stripe dapat mengirim ulang event
-  yang sama). Lihat `Josjob.Payments.WebhookHandler`.
+  Log event webhook untuk idempotensi — Stripe maupun Midtrans. Kunci unik
+  (`gateway`, `gateway_event_id`) memastikan tiap event hanya diproses sekali
+  (kedua gateway dapat mengirim ulang event yang sama).
+
+  Stripe: `gateway` = `:stripe`, `gateway_event_id` = `stripe_event_id`
+  (`evt_...`). Midtrans: `gateway` = `:midtrans`, `gateway_event_id` =
+  `transaction_id:transaction_status` (lihat
+  `Josjob.Payments.Midtrans.Notification.event_id/1` — transaction_id saja
+  tidak cukup karena pending -> settlement memakai id yang sama).
+
+  Lihat `Josjob.Payments.WebhookHandler`.
   """
   use Ash.Resource,
     otp_app: :josjob,
@@ -17,7 +25,19 @@ defmodule Josjob.Payments.WebhookEvent do
   attributes do
     uuid_primary_key(:id)
 
-    attribute(:stripe_event_id, :string, allow_nil?: false, public?: true)
+    attribute(:gateway, :atom,
+      constraints: [one_of: [:stripe, :midtrans]],
+      default: :stripe,
+      public?: true
+    )
+
+    # Id event gateway-agnostik (kunci dedup). Stripe: evt_...; Midtrans:
+    # transaction_id:transaction_status.
+    attribute(:gateway_event_id, :string, allow_nil?: false, public?: true)
+
+    # Stripe saja (nil untuk baris Midtrans); dipertahankan untuk kompatibilitas
+    # baca lama.
+    attribute(:stripe_event_id, :string, public?: true)
     attribute(:type, :string, public?: true)
     attribute(:payload, :map, default: %{}, public?: true)
 
@@ -35,10 +55,11 @@ defmodule Josjob.Payments.WebhookEvent do
 
   identities do
     identity(:unique_stripe_event_id, [:stripe_event_id])
+    identity(:unique_gateway_event_id, [:gateway, :gateway_event_id])
   end
 
   actions do
-    default_accept([:stripe_event_id, :type, :payload, :status])
+    default_accept([:gateway, :gateway_event_id, :stripe_event_id, :type, :payload, :status])
     defaults([:create, :read, :update, :destroy])
 
     update :mark_processed do

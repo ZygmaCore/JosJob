@@ -26,6 +26,69 @@ defmodule Josjob.Payments.Sync do
 
   def sync_payment(_object), do: {:error, :invalid_object}
 
+  @doc """
+  Upsert Payment dari notifikasi Midtrans (map hasil decode JSON). Status
+  disimpan verbatim (`transaction_status`), `currency` selalu `"idr"`,
+  `amount` = `gross_amount` (integer rupiah).
+
+  Metadata dipertahankan dari baris yang dibuat saat intent (di sanalah
+  `class_id`/`user_id` tinggal — notifikasi Midtrans tidak membawa metadata
+  kita). Status yang sudah sukses (`settlement`/`capture`) TIDAK dimundurkan
+  oleh notifikasi terlambat yang datang tak berurutan (mis. `pending` yang
+  tiba setelah `settlement`).
+  """
+  def sync_midtrans_payment(%{"order_id" => order_id} = notification)
+      when is_binary(order_id) do
+    status = notification["transaction_status"]
+    existing = existing_midtrans_payment(order_id)
+
+    cond do
+      succeeded?(existing) and status not in ["settlement", "capture"] ->
+        # Notifikasi usang yang datang terlambat: jangan mundurkan status.
+        {:ok, existing}
+
+      true ->
+        Payments.upsert_midtrans_payment(
+          %{
+            gateway: :midtrans,
+            order_id: order_id,
+            amount: midtrans_amount(notification),
+            currency: "idr",
+            status: status,
+            description: "Midtrans " <> to_string(notification["payment_type"] || ""),
+            metadata: (existing && existing.metadata) || %{},
+            customer_id: existing && existing.customer_id
+          },
+          authorize?: false
+        )
+    end
+  end
+
+  def sync_midtrans_payment(_object), do: {:error, :invalid_object}
+
+  defp succeeded?(%Payments.Payment{status: status}),
+    do: status in ["settlement", "capture"]
+
+  defp succeeded?(_), do: false
+
+  defp existing_midtrans_payment(order_id) do
+    case Payments.get_payment_by_order_id(order_id, authorize?: false) do
+      {:ok, payment} -> payment
+      _ -> nil
+    end
+  end
+
+  defp midtrans_amount(%{"gross_amount" => amount}) when is_integer(amount), do: amount
+
+  defp midtrans_amount(%{"gross_amount" => amount}) when is_binary(amount) do
+    case Integer.parse(amount) do
+      {n, _} -> n
+      :error -> nil
+    end
+  end
+
+  defp midtrans_amount(_notification), do: nil
+
   @doc "Upsert Subscription dari objek Subscription Stripe."
   def sync_subscription(%{"id" => id} = subscription) do
     Payments.upsert_subscription(

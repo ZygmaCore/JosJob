@@ -130,8 +130,13 @@ class _CoursePreviewSheetState extends State<_CoursePreviewSheet> {
   Future<void> _enroll(CourseClass c) async {
     setState(() => _busyClassId = c.id);
     try {
+      // Paid course with both gateways: let the student pick first (null =
+      // picker dismissed — abort without calling the server).
+      final gateway = await _pickGateway();
+      if (gateway == null) return;
+
       final start = await Session.instance.runAuthed(
-        (t) => _api.startEnroll(t, c.id),
+        (t) => _api.startEnroll(t, c.id, gateway: gateway),
       );
       if (!mounted) return;
 
@@ -146,7 +151,37 @@ class _CoursePreviewSheetState extends State<_CoursePreviewSheet> {
         return;
       }
 
-      // PAID: collect a card in-app, confirm the Stripe payment, then have the
+      // MIDTRANS: Snap popup (web) or payment-page redirect; on success have
+      // the server verify the transaction and grant the enrolment.
+      if (start.gateway == 'midtrans') {
+        final outcome = await _payWithMidtrans(start);
+        if (!mounted) return;
+        switch (outcome) {
+          case SnapPayOutcome.success:
+            await Session.instance.runAuthed(
+              (t) => _api.confirmMidtransEnroll(t, c.id, start.orderId!),
+            );
+            if (!mounted) return;
+            setState(() {
+              _enrolledClassIds.add(c.id);
+              _enrollmentConfirmed = true;
+            });
+            _soon(context, "Payment received — you're enrolled!");
+            _loadDetail();
+          case SnapPayOutcome.pending:
+            _soon(
+              context,
+              'Your payment is pending — your enrolment will be confirmed once it clears.',
+            );
+          case SnapPayOutcome.closed:
+            _soon(context, 'Payment was cancelled.');
+          case SnapPayOutcome.failed:
+            _soon(context, 'Payment failed. Please try again.');
+        }
+        return;
+      }
+
+      // STRIPE: collect a card in-app, confirm the payment, then have the
       // server verify it and grant the enrolment.
       final paid = await _payWithCard(start);
       if (!paid || !mounted) return;
@@ -167,6 +202,68 @@ class _CoursePreviewSheetState extends State<_CoursePreviewSheet> {
       if (mounted) _soon(context, 'Something went wrong. Please try again.');
     } finally {
       if (mounted) setState(() => _busyClassId = null);
+    }
+  }
+
+  /// Gateway for this course: a single price goes straight to that gateway;
+  /// both prices ask the student to choose. Null = picker dismissed.
+  Future<String?> _pickGateway() async {
+    final course = widget.course;
+    final hasUsd = course.priceCents != null && course.priceCents! > 0;
+    final hasIdr = course.priceCentsIdr != null && course.priceCentsIdr! > 0;
+    if (hasUsd && !hasIdr) return 'stripe';
+    if (hasIdr && !hasUsd) return 'midtrans';
+    if (!hasUsd && !hasIdr) return 'stripe'; // free — server enrols directly
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Choose a payment method'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Card'),
+              subtitle: Text(course.priceLabel ?? ''),
+              onTap: () => Navigator.of(context).pop('stripe'),
+            ),
+            ListTile(
+              title: const Text('Midtrans'),
+              subtitle: Text(course.priceLabelIdr ?? ''),
+              onTap: () => Navigator.of(context).pop('midtrans'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Pay a Midtrans intent: Snap popup on web, payment-page redirect on other
+  /// platforms (the enrolment is then confirmed by the webhook once paid).
+  Future<SnapPayOutcome> _payWithMidtrans(EnrollStart start) async {
+    final token = start.snapToken;
+    final clientKey = start.clientKey;
+    if (token == null || token.isEmpty) {
+      _soon(context, 'Payments are not set up on the server yet.');
+      return SnapPayOutcome.failed;
+    }
+    if (!kIsWeb) {
+      final url = start.redirectUrl;
+      if (url != null && url.isNotEmpty) {
+        openLink(url);
+        return SnapPayOutcome.pending;
+      }
+      _soon(context, 'Payments are not set up on the server yet.');
+      return SnapPayOutcome.failed;
+    }
+    if (clientKey == null || clientKey.isEmpty) {
+      _soon(context, 'Payments are not set up on the server yet.');
+      return SnapPayOutcome.failed;
+    }
+    try {
+      return await payWithMidtrans(snapToken: token, clientKey: clientKey);
+    } catch (_) {
+      _soon(context, 'Could not open the payment page. Please try again.');
+      return SnapPayOutcome.failed;
     }
   }
 
