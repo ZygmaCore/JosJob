@@ -12,8 +12,8 @@ import '../theme/app_theme.dart';
 //
 // A single "upload a file" flow (route '/teacher/documents/upload') that
 // handles BOTH media kinds, each with a real upload path, and persists the
-// result as a standalone JosjobDoc.Document (course_id null — not tied to any
-// course):
+// result as a JosjobDoc.Document. Non-video uploads may be explicitly assigned
+// to a course the teacher instructs; other uploads remain in the personal library:
 //
 //   • VIDEO (mp4/mov/webm/…): direct-upload to Cloudflare Stream, then
 //     POST /api/vod/documents (mirrors the existing VOD flow).
@@ -28,7 +28,7 @@ import '../theme/app_theme.dart';
 const Color _danger = Color(0xFFD64B4B);
 
 const List<String> _videoExts = ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v'];
-const List<String> _docExts = ['pdf', 'doc', 'docx'];
+const List<String> _docExts = ['pdf', 'doc', 'docx', 'txt', 'md'];
 
 bool _isVideoExt(String? ext) => _videoExts.contains((ext ?? '').toLowerCase());
 
@@ -49,6 +49,10 @@ String _mimeForExtension(String? ext) {
       return 'video/mp4';
     case 'pdf':
       return 'application/pdf';
+    case 'txt':
+      return 'text/plain';
+    case 'md':
+      return 'text/markdown';
     case 'doc':
       return 'application/msword';
     case 'docx':
@@ -59,7 +63,8 @@ String _mimeForExtension(String? ext) {
 }
 
 class UploadDocumentPage extends StatefulWidget {
-  const UploadDocumentPage({super.key});
+  final Map<String, String> courses;
+  const UploadDocumentPage({super.key, this.courses = const {}});
 
   @override
   State<UploadDocumentPage> createState() => _UploadDocumentPageState();
@@ -74,6 +79,7 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
   final TextEditingController _descCtrl = TextEditingController();
 
   PlatformFile? _file;
+  String? _courseId;
 
   _Phase _phase = _Phase.form;
   String _status = '';
@@ -104,6 +110,7 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
     if (result == null || result.files.isEmpty) return;
     setState(() {
       _file = result.files.single;
+      if (_isVideoExt(_file!.extension)) _courseId = null;
       // Prefill the title with the file's base name on first pick.
       if (_titleCtrl.text.trim().isEmpty) {
         final name = _file!.name;
@@ -222,6 +229,7 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
       url: ticket.publicUrl,
       mimeType: _mimeForExtension(file.extension),
       description: _descCtrl.text.trim(),
+      courseId: _courseId,
     );
 
     if (!mounted) return;
@@ -269,6 +277,7 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
       _error = null;
       _processing = false;
       _file = null;
+      _courseId = null;
       _titleCtrl.clear();
       _descCtrl.clear();
     });
@@ -371,6 +380,35 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
                 const SizedBox(height: 18),
                 const _FieldLabel('File'),
                 _FilePickTile(file: _file, onPick: _pickFile),
+                if (widget.courses.isNotEmpty &&
+                    !_isVideoExt(_file?.extension)) ...[
+                  const SizedBox(height: 18),
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('upload-document-course'),
+                    decoration: _fieldDecoration(hint: 'Personal library'),
+                    initialValue: '',
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Personal library'),
+                      ),
+                      for (final course in widget.courses.entries)
+                        DropdownMenuItem(
+                          value: course.key,
+                          child: Text(
+                            course.value,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _courseId = value == '' ? null : value),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Selecting a course shares this file as course material. AskAI can index text PDFs, TXT and Markdown files.',
+                  ),
+                ],
                 const SizedBox(height: 24),
                 _PrimaryButton(
                   label: 'Upload document',

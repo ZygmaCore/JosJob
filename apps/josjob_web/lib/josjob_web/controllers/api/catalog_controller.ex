@@ -8,7 +8,8 @@ defmodule JosjobWeb.Api.CatalogController do
   require Ash.Query
 
   alias JosjobLrn.Learning
-  alias JosjobLrn.Learning.{Course, Class, Enrollment}
+  alias JosjobLrn.Learning.{Course, Class}
+  alias JosjobLrn.Materials
   alias JosjobDoc.Documents.Document
   alias JosjobWeb.Api.StudentScope
 
@@ -91,7 +92,7 @@ defmodule JosjobWeb.Api.CatalogController do
       currency: course.currency,
       is_free: free?(course),
       materials:
-        if(Enum.any?(classes, &material_access?(&1, user)),
+        if(Enum.any?(classes, &Materials.access?(&1, user)),
           do: course.id |> course_materials() |> Enum.map(&material_json/1),
           else: []
         ),
@@ -114,9 +115,9 @@ defmodule JosjobWeb.Api.CatalogController do
       seats_left: Learning.seats_left(class),
       instructor:
         class.instructor && %{id: class.instructor.id, full_name: class.instructor.full_name},
-      enrolled: enrolled?(class.id, user.id),
+      enrolled: Materials.enrolled?(class.id, user.id),
       materials:
-        if(material_access?(class, user),
+        if(Materials.access?(class, user),
           do: class |> Learning.materials_for_class() |> Enum.map(&material_json/1),
           else: []
         )
@@ -138,16 +139,4 @@ defmodule JosjobWeb.Api.CatalogController do
       mime_type: d.mime_type,
       description: d.description
     }
-
-  defp enrolled?(class_id, user_id) do
-    Enrollment
-    |> Ash.Query.filter(class_id == ^class_id and student_id == ^user_id)
-    |> Ash.read!(authorize?: false)
-    |> Enum.any?()
-  end
-
-  defp material_access?(class, user),
-    do:
-      class.instructor_id == user.id or enrolled?(class.id, user.id) or
-        Josjob.Authz.can?(user, class.organization_id, "courses:manage")
 end

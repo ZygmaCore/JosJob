@@ -13,6 +13,7 @@ import 'package:flutter_stripe/flutter_stripe.dart'
         StripeException;
 
 import '../theme/app_theme.dart';
+import '../askai/askai_chat_host.dart';
 import '../landing/landing_page_ascent.dart' show JosjobLandingPage;
 import '../services/session.dart';
 import '../services/courses_api.dart';

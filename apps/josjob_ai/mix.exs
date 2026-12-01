@@ -29,7 +29,9 @@ defmodule JosjobAi.MixProject do
       # {:dep_from_git, git: "https://github.com/elixir-lang/my_dep.git", tag: "0.1.0"},
       # {:sibling_app_in_umbrella, in_umbrella: true}
       {:jido_ai, "~> 2.1"},
-      {:jido_chat, "~> 1.0"}
+      {:jido_chat, "~> 1.0"},
+      {:req, "~> 0.5"},
+      {:jason, "~> 1.4"}
     ]
   end
 end

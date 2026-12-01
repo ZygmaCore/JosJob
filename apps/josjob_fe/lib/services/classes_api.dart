@@ -28,14 +28,21 @@ class LiveClass {
   final String id;
   final String title;
   final String? courseTitle;
+  final String? courseId;
 
-  const LiveClass({required this.id, required this.title, this.courseTitle});
+  const LiveClass({
+    required this.id,
+    required this.title,
+    this.courseTitle,
+    this.courseId,
+  });
 
   /// From a class object: `{id, title, course: {title}}`.
   factory LiveClass.fromClassJson(Map<String, dynamic> j) => LiveClass(
     id: (j['id'] ?? '').toString(),
     title: _title(j['title']),
     courseTitle: _courseTitle(j['course']),
+    courseId: j['course'] is Map ? (j['course'] as Map)['id'] as String? : null,
   );
 
   /// From an enrollment object: `{class: {…}}`. Null when the class is absent.

@@ -5,6 +5,7 @@ import '../../services/open_link.dart';
 import '../../services/session.dart';
 import '../../shared/app_form_field.dart';
 import '../../theme/app_theme.dart';
+import '../../askai/askai_chat_host.dart';
 import 'certificates_view.dart';
 
 typedef CvAuthorize = Future<T> Function<T>(Future<T> Function(String) call);
@@ -193,6 +194,15 @@ class _CurriculumVitaeViewState extends State<CurriculumVitaeView> {
             tooltip: 'Refresh CV',
             onPressed: _loading || _busy ? null : _load,
             icon: const Icon(Icons.refresh, color: AppColors.brandBlue),
+          ),
+          IconButton(
+            key: const ValueKey('cv-askai'),
+            tooltip: 'AskAI career guidance',
+            onPressed: () => openAskai(context),
+            icon: const Icon(
+              Icons.auto_awesome_outlined,
+              color: AppColors.brandBlue,
+            ),
           ),
         ],
       ),

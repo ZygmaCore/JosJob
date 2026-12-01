@@ -12,6 +12,19 @@ the checkout at the time of the original analysis only.
 This is a source-based orientation map, not a runtime certification. Recheck
 the current files when code changes.
 
+AskAI update, 2026-12-01 (working tree based on
+`1157bdba404d760d12f1a32402555acb4d056651`): `/api/askai/questions` and Flutter
+`/askai` now connect independent Learning and Career questions to authorized
+evidence and cited generation. Learning uses canonical course documents,
+Oban indexing and separate pgvector passage tables; Career reads public active
+jobs, accessible course descriptions and explicitly selected owned CV skills.
+Normal D23 discovery still makes no AI/embedding calls. AskAI defaults off until
+configured. Its bottom-right launcher opens a left-side chat overlay without
+leaving the current page; course/job actions share that panel, and `/askai`
+deep links still work. See [the AskAI API and operations guide](api/askai.md) for setup,
+admission, verification and deployment checks. The historical Atomic ingestion
+path below remains separate and is not used for AskAI authorization.
+
 User journey update, 2026-11-24 (working tree based on
 `fa8be2cfafa2a37eeeff05bd34dda199dc4c282b`): reviewed CV facts now populate
 the candidate profile and future application snapshots. Candidates can correct

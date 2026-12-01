@@ -362,6 +362,19 @@ class _CoursePreviewSheetState extends State<_CoursePreviewSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _section('Learning materials'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('course-askai'),
+            onPressed: () => openAskai(
+              context,
+              mode: 'learning',
+              courseId: widget.course.id,
+            ),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('AskAI about these materials'),
+          ),
+        ),
         const SizedBox(height: 10),
         if (unique.isEmpty)
           const Text(

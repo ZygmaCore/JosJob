@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_theme.dart';
+import '../askai/askai_chat_host.dart';
 import '../services/jobs_api.dart';
 import '../services/session.dart';
 import '../services/auth_api.dart' show AuthException;
@@ -56,6 +57,12 @@ class JobsPage extends StatelessWidget {
         ),
       ),
       actions: [
+        IconButton(
+          key: const ValueKey('jobs-askai'),
+          onPressed: () => openAskai(context),
+          tooltip: 'AskAI career guidance',
+          icon: const Icon(Icons.auto_awesome_outlined),
+        ),
         if (!Session.instance.isSignedIn)
           TextButton(
             key: const ValueKey('jobs-sign-in'),
