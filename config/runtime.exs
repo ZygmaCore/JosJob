@@ -118,6 +118,20 @@ config :josjob, Josjob.Payments.Stripe,
   webhook_secret: env!("STRIPE_WEBHOOK_SECRET", :string, nil),
   api_base: env!("STRIPE_API_BASE", :string, nil) || "https://api.stripe.com"
 
+# Kredensial Midtrans Snap (payment gateway, IDR). Dibaca dari envs/.env.
+# `MIDTRANS_IS_PRODUCTION` ("true"/"1") memilih endpoint produksi
+# (https://app.midtrans.com); default sandbox (https://app.sandbox.midtrans.com,
+# key diawali `SB-Mid-`). `MIDTRANS_API_BASE` meng-override keduanya (mis. mock
+# server saat test). Bila `MIDTRANS_SERVER_KEY` kosong, Midtrans.Client
+# mengembalikan {:error, :missing_midtrans_server_key} dan notifikasi ditolak.
+# Client Key aman dikirim ke browser (hanya merender snap.js); Server Key
+# HANYA di server (auth Basic + verifikasi signature notifikasi).
+config :josjob, Josjob.Payments.Midtrans,
+  server_key: env!("MIDTRANS_SERVER_KEY", :string, nil),
+  client_key: env!("MIDTRANS_CLIENT_KEY", :string, nil),
+  is_production: env!("MIDTRANS_IS_PRODUCTION", :string, nil) in ["true", "1"],
+  api_base: env!("MIDTRANS_API_BASE", :string, nil)
+
 # Base URL app Flutter — dipakai membangun tautan accept undangan teacher
 # (`<fe_base_url>/invite?token=...`). Kosong → default config.exs (localhost:8081).
 if fe_base_url = env!("FE_BASE_URL", :string, nil) do

@@ -164,6 +164,12 @@ defmodule JosjobWeb.Router do
     # Webhook Stripe — TANPA auth user; keaslian diverifikasi via signature.
     post "/webhooks/stripe", StripeWebhookController, :handle
 
+    # Webhook Midtrans — TANPA auth user; keaslian diverifikasi via signature
+    # SHA512 (order_id + status_code + gross_amount + Server Key). Daftarkan
+    # URL ini di dashboard Midtrans (sandbox & produksi):
+    # https://api-dev.mzkrl.my.id/api/webhooks/midtrans
+    post "/webhooks/midtrans", MidtransNotificationController, :handle
+
     # Pembayaran — butuh Bearer access token (pipeline :api_auth).
     scope "/payments" do
       pipe_through :api_auth

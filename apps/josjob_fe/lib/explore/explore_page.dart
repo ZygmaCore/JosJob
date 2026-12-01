@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_stripe/flutter_stripe.dart'
@@ -16,6 +17,7 @@ import '../theme/app_theme.dart';
 import '../landing/landing_page_ascent.dart' show JosjobLandingPage;
 import '../services/session.dart';
 import '../services/courses_api.dart';
+import '../services/midtrans_snap.dart';
 import '../services/ui_preferences.dart';
 import '../services/open_link.dart';
 import '../shared/app_ui.dart';

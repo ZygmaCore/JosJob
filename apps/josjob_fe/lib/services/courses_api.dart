@@ -40,6 +40,11 @@ String formatPrice(int cents, String currency) {
   return AppFormats.money(cents / 100, currency, decimals: 2);
 }
 
+/// Human price label from an integer-rupiah amount, e.g. 799000 -> "IDR 799,000".
+String formatPriceIdr(int amountIdr) {
+  return AppFormats.money(amountIdr, 'idr', decimals: 0);
+}
+
 /// One catalog course as returned by the summary endpoint. Only the fields the
 /// backend actually stores — no level/rating/duration/etc.
 class CourseSummary {
@@ -51,7 +56,8 @@ class CourseSummary {
   final String? sectionName;
   final List<String> industries; // industry names
   final int classCount;
-  final int? priceCents; // null/0 = free
+  final int? priceCents; // null/0 = free (Stripe, USD cents)
+  final int? priceCentsIdr; // null/0 = no IDR price (Midtrans, rupiah)
   final String currency;
 
   const CourseSummary({
@@ -65,12 +71,26 @@ class CourseSummary {
     required this.currency,
     this.sectionName,
     this.priceCents,
+    this.priceCentsIdr,
   });
 
-  bool get isFree => priceCents == null || priceCents! <= 0;
+  bool get isFree =>
+      (priceCents == null || priceCents! <= 0) &&
+      (priceCentsIdr == null || priceCentsIdr! <= 0);
 
-  /// e.g. "$49.00", or null when free.
-  String? get priceLabel => isFree ? null : formatPrice(priceCents!, currency);
+  /// e.g. "$49.00", or null when free. Prefers the USD price; the IDR price
+  /// is shown via [priceLabelIdr] (gateway picker).
+  String? get priceLabel {
+    if (isFree) return null;
+    if (priceCents != null && priceCents! > 0) return formatPrice(priceCents!, currency);
+    return priceLabelIdr;
+  }
+
+  /// e.g. "IDR 799,000", or null when there is no IDR price.
+  String? get priceLabelIdr =>
+      (priceCentsIdr == null || priceCentsIdr! <= 0)
+          ? null
+          : formatPriceIdr(priceCentsIdr!);
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
     hasCurriculum: j['has_curriculum'] == true,
@@ -82,6 +102,7 @@ class CourseSummary {
     industries: _industries(j['industries']),
     classCount: _int(j['class_count']),
     priceCents: _asIntOrNull(j['price_cents']),
+    priceCentsIdr: _asIntOrNull(j['price_cents_idr']),
     currency: (j['currency'] ?? 'usd').toString(),
   );
 
@@ -223,6 +244,7 @@ class CourseDetail {
   final List<String> industries;
   final List<CourseClass> classes;
   final int? priceCents;
+  final int? priceCentsIdr;
   final String currency;
   final List<CourseMaterial> materials;
 
@@ -237,11 +259,24 @@ class CourseDetail {
     required this.currency,
     this.sectionName,
     this.priceCents,
+    this.priceCentsIdr,
     this.materials = const [],
   });
 
-  bool get isFree => priceCents == null || priceCents! <= 0;
-  String? get priceLabel => isFree ? null : formatPrice(priceCents!, currency);
+  bool get isFree =>
+      (priceCents == null || priceCents! <= 0) &&
+      (priceCentsIdr == null || priceCentsIdr! <= 0);
+
+  String? get priceLabel {
+    if (isFree) return null;
+    if (priceCents != null && priceCents! > 0) return formatPrice(priceCents!, currency);
+    return priceLabelIdr;
+  }
+
+  String? get priceLabelIdr =>
+      (priceCentsIdr == null || priceCentsIdr! <= 0)
+          ? null
+          : formatPriceIdr(priceCentsIdr!);
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
     hasCurriculum: j['has_curriculum'] == true,
@@ -254,6 +289,7 @@ class CourseDetail {
     classes: _classes(j['classes']),
     materials: CourseMaterial.parse(j['materials']),
     priceCents: _asIntOrNull(j['price_cents']),
+    priceCentsIdr: _asIntOrNull(j['price_cents_idr']),
     currency: (j['currency'] ?? 'usd').toString(),
   );
 
@@ -267,35 +303,63 @@ class CourseDetail {
 }
 
 /// Result of starting an enrolment. [free] true = enrolled immediately (no
-/// payment); otherwise the Stripe fields drive an in-app card payment.
+/// payment); otherwise the gateway fields drive the payment:
+/// - Stripe (`gateway == 'stripe'`): in-app card payment via [clientSecret] /
+///   [publishableKey], amount in [amountCents] (USD cents).
+/// - Midtrans (`gateway == 'midtrans'`): Snap via [snapToken] (+ [clientKey]
+///   for snap.js on web) or [redirectUrl], amount in [amountIdr] (rupiah),
+///   identified by [orderId].
 class EnrollStart {
   final bool free;
+  final String? gateway; // 'stripe' | 'midtrans' (null for free)
   final String? clientSecret;
   final String? paymentIntentId;
   final String? publishableKey;
   final int? amountCents;
   final String? currency;
+  final String? snapToken;
+  final String? redirectUrl;
+  final String? orderId;
+  final String? clientKey;
+  final int? amountIdr;
 
   const EnrollStart({
     required this.free,
+    this.gateway,
     this.clientSecret,
     this.paymentIntentId,
     this.publishableKey,
     this.amountCents,
     this.currency,
+    this.snapToken,
+    this.redirectUrl,
+    this.orderId,
+    this.clientKey,
+    this.amountIdr,
   });
 
-  String? get amountLabel => (amountCents == null || currency == null)
-      ? null
-      : formatPrice(amountCents!, currency!);
+  String? get amountLabel {
+    if (gateway == 'midtrans') {
+      return amountIdr == null ? null : formatPriceIdr(amountIdr!);
+    }
+    return (amountCents == null || currency == null)
+        ? null
+        : formatPrice(amountCents!, currency!);
+  }
 
   factory EnrollStart.fromJson(Map<String, dynamic> j) => EnrollStart(
     free: j['free'] == true,
+    gateway: _nonEmpty(j['gateway']),
     clientSecret: _nonEmpty(j['client_secret']),
     paymentIntentId: _nonEmpty(j['payment_intent_id']),
     publishableKey: _nonEmpty(j['publishable_key']),
     amountCents: _asIntOrNull(j['amount_cents']),
     currency: _nonEmpty(j['currency']),
+    snapToken: _nonEmpty(j['snap_token']),
+    redirectUrl: _nonEmpty(j['redirect_url']),
+    orderId: _nonEmpty(j['order_id']),
+    clientKey: _nonEmpty(j['client_key']),
+    amountIdr: _asIntOrNull(j['amount']),
   );
 }
 
@@ -405,13 +469,20 @@ class CoursesApi {
   }
 
   /// Start enrolment. FREE ⇒ [EnrollStart.free] is true (the server already
-  /// enrolled the caller); PAID ⇒ returns a Stripe client secret + publishable
-  /// key so the client can collect a card and confirm the payment.
-  Future<EnrollStart> startEnroll(String token, String classId) async {
+  /// enrolled the caller); PAID ⇒ returns the gateway payload so the client
+  /// can collect the payment (Stripe card sheet, or Midtrans Snap).
+  /// [gateway] picks the gateway ('stripe' default server-side, 'midtrans');
+  /// null leaves the choice to the server default.
+  Future<EnrollStart> startEnroll(
+    String token,
+    String classId, {
+    String? gateway,
+  }) async {
     final body = await _send(
       'POST',
       '/api/classes/$classId/enroll/intent',
       token: token,
+      body: gateway == null ? null : {'gateway': gateway},
     );
     return EnrollStart.fromJson(body);
   }
@@ -428,6 +499,22 @@ class CoursesApi {
       '/api/classes/$classId/enroll/confirm',
       token: token,
       body: {'payment_intent_id': paymentIntentId},
+    );
+  }
+
+  /// Confirm a Midtrans enrolment once Snap reports success. The server
+  /// re-verifies the transaction via the Midtrans Get Status API (status +
+  /// gross_amount + order mapping) before granting the enrolment.
+  Future<void> confirmMidtransEnroll(
+    String token,
+    String classId,
+    String orderId,
+  ) async {
+    await _send(
+      'POST',
+      '/api/classes/$classId/enroll/confirm',
+      token: token,
+      body: {'order_id': orderId},
     );
   }
 
@@ -534,6 +621,10 @@ class CoursesApi {
         return "That payment doesn't match this enrolment.";
       case 'payment_failed':
         return 'The payment could not be processed. Please try again.';
+      case 'gateway_unavailable':
+        return 'This payment method is not available for this course.';
+      case 'invalid_gateway':
+        return 'That payment method is not supported.';
     }
     return _kGenericError;
   }

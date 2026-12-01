@@ -1,7 +1,8 @@
 defmodule Josjob.Payments do
   @moduledoc """
-  Domain pembayaran (Stripe). Menyimpan mirror objek Stripe — Customer, Product,
-  Price, Payment, Subscription — plus log idempotensi webhook (`WebhookEvent`).
+  Domain pembayaran (Stripe + Midtrans). Menyimpan mirror objek gateway —
+  Customer, Product, Price, Payment, Subscription — plus log idempotensi
+  webhook (`WebhookEvent`, satu tabel untuk kedua gateway).
 
   Titik masuk publik dari sisi aplikasi adalah `Josjob.Payments.Billing`.
   Resource di sini TIDAK memakai policy Ash; akses dikontrol di lapisan web
@@ -29,7 +30,9 @@ defmodule Josjob.Payments do
 
     resource Josjob.Payments.Payment do
       define(:upsert_payment, action: :upsert)
+      define(:upsert_midtrans_payment, action: :upsert_midtrans)
       define(:get_payment_by_stripe_id, action: :read, get_by: [:stripe_payment_intent_id])
+      define(:get_payment_by_order_id, action: :read, get_by: [:order_id])
     end
 
     resource Josjob.Payments.Subscription do
@@ -40,6 +43,11 @@ defmodule Josjob.Payments do
     resource Josjob.Payments.WebhookEvent do
       define(:record_webhook_event, action: :create)
       define(:get_webhook_event_by_stripe_id, action: :read, get_by: [:stripe_event_id])
+
+      define(:get_webhook_event,
+        action: :read,
+        get_by: [:gateway, :gateway_event_id]
+      )
     end
   end
 end

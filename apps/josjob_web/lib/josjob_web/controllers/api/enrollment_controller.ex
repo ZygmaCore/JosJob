@@ -1,10 +1,19 @@
 defmodule JosjobWeb.Api.EnrollmentController do
   @moduledoc """
   Enrollment student (Bearer). FREE courses enrol in one call; PAID courses go
-  through Stripe: `create_intent` mints a PaymentIntent (amount from the course),
-  the client confirms the card, then `confirm` verifies the payment succeeded
-  server-side before granting the enrolment. Capacity & double-enrol are checked
-  explicitly (409) + domain backstop.
+  through a gateway the client picks (`gateway` param di intent: `"stripe"`
+  default, atau `"midtrans"`):
+
+  - Stripe: `create_intent` mints a PaymentIntent (amount USD dari course),
+    klien konfirmasi kartu, lalu `confirm` verifikasi PaymentIntent succeeded
+    server-side sebelum enrolment.
+  - Midtrans: `create_intent` mints a Snap transaction (amount IDR dari
+    `price_cents_idr`), klien bayar via snap.js / redirect, lalu `confirm`
+    verifikasi status via Get Status API server-side sebelum enrolment.
+    Webhook Midtrans juga bisa fulfil (lihat
+    `JosjobWeb.Api.MidtransNotificationController`).
+
+  Capacity & double-enrol are checked explicitly (409) + domain backstop.
   """
   use JosjobWeb, :controller
 
@@ -13,7 +22,10 @@ defmodule JosjobWeb.Api.EnrollmentController do
 
   alias JosjobLrn.Learning
   alias JosjobLrn.Learning.{Class, Enrollment}
+  alias Josjob.Payments
   alias Josjob.Payments.{Billing, Sync}
+  alias Josjob.Payments.Midtrans.Client, as: MidtransClient
+  alias Josjob.Payments.Midtrans.Notification
   alias Josjob.Payments.Stripe.Client
   alias JosjobWeb.Api.StudentScope
   alias JosjobWeb.Enrollments
@@ -36,22 +48,40 @@ defmodule JosjobWeb.Api.EnrollmentController do
   end
 
   # POST /api/classes/:id/enroll/intent — FREE ⇒ enrol now ({free:true,...});
-  # PAID ⇒ create a Stripe PaymentIntent (server-priced) and return its secret.
-  def create_intent(conn, %{"id" => class_id}) do
+  # PAID ⇒ buat intent di gateway yang dipilih (`gateway` di body/query:
+  # "stripe" default, "midtrans"). Gateway yang diminta tapi tidak punya harga
+  # di course ⇒ 422 gateway_unavailable.
+  def create_intent(conn, %{"id" => class_id} = params) do
     user = conn.assigns.current_user
 
-    with {:ok, class} <- visible_class(conn, class_id),
-         :ok <- not_already_enrolled(class_id, user.id),
-         :ok <- has_seat(class_id) do
-      course = class.course
+    case gateway_param(params) do
+      {:error, :invalid_gateway} ->
+        conn |> put_status(:bad_request) |> json(%{error: "invalid_gateway"})
 
-      if paid?(course),
-        do: start_payment(conn, class_id, course, user),
-        else: enroll_now(conn, class_id, user, true)
-    else
-      {:halt, %Plug.Conn{} = c} -> c
-      {:halt, :already_enrolled} -> conflict(conn, "already_enrolled")
-      {:halt, :full} -> conflict(conn, "full")
+      {:ok, gateway} ->
+        with {:ok, class} <- visible_class(conn, class_id),
+             :ok <- not_already_enrolled(class_id, user.id),
+             :ok <- has_seat(class_id) do
+          course = class.course
+
+          cond do
+            not paid?(course) ->
+              enroll_now(conn, class_id, user, true)
+
+            not paid_for_gateway?(course, gateway) ->
+              gateway_unavailable(conn, gateway)
+
+            gateway == :midtrans ->
+              start_midtrans_payment(conn, class_id, course, user)
+
+            true ->
+              start_payment(conn, class_id, course, user)
+          end
+        else
+          {:halt, %Plug.Conn{} = c} -> c
+          {:halt, :already_enrolled} -> conflict(conn, "already_enrolled")
+          {:halt, :full} -> conflict(conn, "full")
+        end
     end
   end
 
@@ -73,7 +103,26 @@ defmodule JosjobWeb.Api.EnrollmentController do
     end
   end
 
-  def confirm(conn, _params), do: bad_request(conn, "payment_intent_id wajib")
+  # POST /api/classes/:id/enroll/confirm {order_id} — Midtrans: verifikasi
+  # status transaksi via Get Status API server-side (settlement/capture +
+  # gross_amount cocok + order milik user & class ini), lalu enrol.
+  def confirm(conn, %{"id" => class_id, "order_id" => order_id})
+      when is_binary(order_id) do
+    user = conn.assigns.current_user
+
+    case visible_class(conn, class_id) do
+      {:halt, %Plug.Conn{} = c} ->
+        c
+
+      {:ok, class} ->
+        case Billing.get_midtrans_transaction(order_id) do
+          {:ok, txn} -> verify_midtrans_and_enroll(conn, txn, class, class_id, user, order_id)
+          {:error, reason} -> payment_error(conn, reason)
+        end
+    end
+  end
+
+  def confirm(conn, _params), do: bad_request(conn, "payment_intent_id atau order_id wajib")
 
   # DELETE /api/classes/:id/enroll
   def delete(conn, %{"id" => class_id}) do
@@ -152,6 +201,65 @@ defmodule JosjobWeb.Api.EnrollmentController do
     end
   end
 
+  # Midtrans: buat transaksi Snap (harga IDR server-side), simpan Payment lokal
+  # (di dalam Billing), kembalikan snap_token + redirect_url + order_id.
+  defp start_midtrans_payment(conn, class_id, course, user) do
+    case Billing.create_snap_transaction(user, %{
+           amount_idr: course.price_cents_idr,
+           description: course.title,
+           metadata: %{"class_id" => class_id, "course_id" => course.id}
+         }) do
+      {:ok, result} ->
+        json(conn, %{
+          free: false,
+          gateway: "midtrans",
+          snap_token: result.snap_token,
+          redirect_url: result.redirect_url,
+          order_id: result.order_id,
+          amount: course.price_cents_idr,
+          currency: "idr",
+          # Client Key aman untuk browser (hanya merender snap.js).
+          client_key: MidtransClient.client_key()
+        })
+
+      {:error, reason} ->
+        payment_error(conn, reason)
+    end
+  end
+
+  # Midtrans confirm: status server-side harus sukses, gross_amount harus sama
+  # dengan harga IDR course, dan baris Payment lokal (dibuat saat intent)
+  # harus memetakan order ini ke user + class yang sama.
+  defp verify_midtrans_and_enroll(conn, txn, class, class_id, user, order_id) do
+    course = class.course
+
+    cond do
+      not Notification.successful?(txn) ->
+        conn
+        |> put_status(:payment_required)
+        |> json(%{error: "payment_not_completed", status: Notification.transaction_status(txn)})
+
+      Notification.gross_amount(txn) != course.price_cents_idr ->
+        conn |> put_status(:forbidden) |> json(%{error: "payment_mismatch"})
+
+      true ->
+        # Sinkronkan status terbaru (best-effort), lalu cek kepemilikan order.
+        Sync.sync_midtrans_payment(txn)
+
+        case Payments.get_payment_by_order_id(order_id, authorize?: false) do
+          {:ok, %{metadata: meta}} when is_map(meta) ->
+            if meta["user_id"] == user.id and meta["class_id"] == class_id do
+              enroll_now(conn, class_id, user, false)
+            else
+              conn |> put_status(:forbidden) |> json(%{error: "payment_mismatch"})
+            end
+
+          _ ->
+            conn |> put_status(:forbidden) |> json(%{error: "payment_mismatch"})
+        end
+    end
+  end
+
   # Create the enrolment (idempotent). [free_flag] adds `free: true` to the body
   # so the intent endpoint can tell the client no payment was needed.
   defp enroll_now(conn, class_id, user, free_flag) do
@@ -191,8 +299,32 @@ defmodule JosjobWeb.Api.EnrollmentController do
   defp public_course?(%{is_active: true, is_public: true}), do: true
   defp public_course?(_), do: false
 
-  defp paid?(course), do: not is_nil(course.price_cents) and course.price_cents > 0
+  # Berbayar bila ada harga di gateway mana pun (USD dan/atau IDR).
+  defp paid?(course),
+    do:
+      (not is_nil(course.price_cents) and course.price_cents > 0) or
+        (not is_nil(course.price_cents_idr) and course.price_cents_idr > 0)
+
+  defp paid_for_gateway?(course, :stripe),
+    do: not is_nil(course.price_cents) and course.price_cents > 0
+
+  defp paid_for_gateway?(course, :midtrans),
+    do: not is_nil(course.price_cents_idr) and course.price_cents_idr > 0
+
   defp free_or_paid(course), do: if(paid?(course), do: {:paid, course}, else: :free)
+
+  # Gateway selector intent: body atau query `gateway` ("stripe" default).
+  defp gateway_param(%{"gateway" => "stripe"}), do: {:ok, :stripe}
+  defp gateway_param(%{"gateway" => "midtrans"}), do: {:ok, :midtrans}
+  defp gateway_param(%{"gateway" => nil}), do: {:ok, :stripe}
+  defp gateway_param(%{}), do: {:ok, :stripe}
+  defp gateway_param(_params), do: {:error, :invalid_gateway}
+
+  defp gateway_unavailable(conn, gateway),
+    do:
+      conn
+      |> put_status(:unprocessable_entity)
+      |> json(%{error: "gateway_unavailable", gateway: Atom.to_string(gateway)})
 
   defp not_already_enrolled(class_id, user_id) do
     exists? =
@@ -212,14 +344,19 @@ defmodule JosjobWeb.Api.EnrollmentController do
     end
   end
 
+  # Harga yang berlaku: USD (price_cents) bila ada, kalau tidak IDR
+  # (price_cents_idr). `amount_cents` = satuan terkecil mata uang (sen / rupiah).
   defp payment_required(conn, course) do
+    {amount, currency} =
+      if not is_nil(course.price_cents) and course.price_cents > 0 do
+        {course.price_cents, course.currency}
+      else
+        {course.price_cents_idr, "idr"}
+      end
+
     conn
     |> put_status(:payment_required)
-    |> json(%{
-      error: "payment_required",
-      amount_cents: course.price_cents,
-      currency: course.currency
-    })
+    |> json(%{error: "payment_required", amount_cents: amount, currency: currency})
   end
 
   defp conflict(conn, code), do: conn |> put_status(:conflict) |> json(%{error: code})

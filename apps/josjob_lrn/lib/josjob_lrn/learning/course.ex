@@ -41,6 +41,11 @@ defmodule JosjobLrn.Learning.Course do
     attribute(:price_cents, :integer, public?: true)
     attribute(:currency, :string, allow_nil?: false, default: "usd", public?: true)
 
+    # Price in integer rupiah (IDR) for Midtrans Snap. nil or 0 = tidak ada
+    # harga IDR (course ini tidak bisa dibayar via Midtrans). Bukan konversi
+    # dari price_cents — harga IDR di-set eksplisit per course (seed/CMS).
+    attribute(:price_cents_idr, :integer, public?: true)
+
     # Audit trail: id user pembuat & pengubah terakhir (diisi dari actor).
     attribute(:created_by, :uuid, allow_nil?: true, public?: true)
     attribute(:updated_by, :uuid, allow_nil?: true, public?: true)
@@ -88,6 +93,7 @@ defmodule JosjobLrn.Learning.Course do
       :is_active,
       :is_public,
       :price_cents,
+      :price_cents_idr,
       :currency,
       :section_id
     ])

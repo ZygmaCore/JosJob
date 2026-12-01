@@ -29,45 +29,47 @@ defmodule JosjobLrn.Seeds do
   }
 
   # Sections (categories) → their courses. Each course = {title, description,
-  # [industry names (must match Josjob.Orgs.IndustryData)], price_cents}.
-  # price_cents nil = FREE (one-tap enrol); > 0 = PAID (Stripe card). A couple
-  # are priced so both flows can be exercised out of the box (currency: usd).
+  # [industry names (must match Josjob.Orgs.IndustryData)], price_cents,
+  # price_cents_idr}. price_cents nil = FREE (one-tap enrol); > 0 = PAID
+  # (Stripe card, USD). price_cents_idr nil = tanpa harga IDR (tidak bisa
+  # dibayar via Midtrans); > 0 = PAID via Midtrans Snap (rupiah, BUKAN
+  # konversi dari price_cents — harga IDR di-set eksplisit).
   @catalog [
     {"Hospitality & Tourism",
      [
        {"Food Safety & Hygiene Essentials",
         "Master safe food handling, storage and hygiene so you keep customers safe and your venue compliant.",
-        ["Hospitality & Tourism"], nil},
+        ["Hospitality & Tourism"], nil, nil},
        {"Front Office & Guest Service Excellence",
         "Deliver polished, memorable guest experiences from check-in to check-out.",
-        ["Hospitality & Tourism", "Retail & Sales"], 4900}
+        ["Hospitality & Tourism", "Retail & Sales"], 4900, 799_000}
      ]},
     {"Construction & Trades",
      [
        {"Work Health & Safety White Card",
         "The mandatory safety induction every worker needs before stepping onto a construction site.",
-        ["Construction & Trades"], nil},
+        ["Construction & Trades"], nil, nil},
        {"Working Safely at Heights",
         "Work confidently at height with the right equipment, checks and fall-protection systems.",
-        ["Construction & Trades"], nil}
+        ["Construction & Trades"], nil, nil}
      ]},
     {"Health & Community",
      [
        {"Infection Prevention & Control",
         "Build the infection-control habits that protect vulnerable people in care and support settings.",
-        ["Healthcare"], nil},
+        ["Healthcare"], nil, nil},
        {"Aged Care Support Foundations",
         "Start your aged-care career with person-centred support skills and wellbeing essentials.",
-        ["Healthcare"], 9900}
+        ["Healthcare"], 9900, 1_599_000}
      ]},
     {"Business & Technology",
      [
        {"Workplace Communication Skills",
         "Communicate clearly and confidently with colleagues, managers and customers.",
-        ["Retail & Sales"], nil},
+        ["Retail & Sales"], nil, nil},
        {"Introduction to IT Support",
         "Get job-ready for a help-desk role: troubleshooting, hardware basics and great service.",
-        ["Software & IT"], nil}
+        ["Software & IT"], nil, nil}
      ]}
   ]
 
@@ -117,8 +119,8 @@ defmodule JosjobLrn.Seeds do
             section = get_or_create_section(section_name)
             link_section_org(section.id, org.id)
 
-            Enum.each(courses, fn {title, desc, industries, price_cents} ->
-              course = get_or_create_course(title, desc, section.id, price_cents)
+            Enum.each(courses, fn {title, desc, industries, price_cents, price_cents_idr} ->
+              course = get_or_create_course(title, desc, section.id, price_cents, price_cents_idr)
               link_course_org(course.id, org.id)
               Enum.each(industries, &link_course_industry(course.id, &1))
               get_or_create_class(title, course.id, org.id, instructor_id)
@@ -163,7 +165,7 @@ defmodule JosjobLrn.Seeds do
       |> Ash.create!(authorize?: false)
   end
 
-  defp get_or_create_course(title, description, section_id, price_cents) do
+  defp get_or_create_course(title, description, section_id, price_cents, price_cents_idr) do
     # Scope by section too: a bare title match could pick up another tenant's
     # identically-titled course and silently link Atveti to it.
     existing =
@@ -182,18 +184,21 @@ defmodule JosjobLrn.Seeds do
           # Sample courses are public so individual learners (no org) see them.
           is_public: true,
           price_cents: price_cents,
+          price_cents_idr: price_cents_idr,
           currency: "usd",
           section_id: section_id
         })
         |> Ash.create!(authorize?: false)
 
-      # Re-seed: keep the sample's public flag + price authoritative (also
-      # back-fills rows seeded before is_public/price_cents existed).
+      # Re-seed: keep the sample's public flag + prices authoritative (also
+      # back-fills rows seeded before is_public/price_cents/price_cents_idr
+      # existed).
       %Course{} = course ->
         course
         |> Ash.Changeset.for_update(:update, %{
           is_public: true,
           price_cents: price_cents,
+          price_cents_idr: price_cents_idr,
           skill_tags:
             if(course.skill_tags == [],
               do: Map.get(@skill_tags, title, []),
