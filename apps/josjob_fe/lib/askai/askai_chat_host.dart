@@ -153,7 +153,7 @@ class AskaiLauncher extends StatelessWidget {
           ? const Icon(Icons.close_rounded, size: 21)
           : artwork ?? const Icon(Icons.chat_bubble_outline_rounded, size: 21),
       label: Text(
-        isOpen ? 'Close JosJob' : 'JosJob',
+        isOpen ? 'Close JosJob' : 'ASK JosJob',
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
