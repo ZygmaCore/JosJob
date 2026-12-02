@@ -3,7 +3,7 @@ defmodule JosjobRag.Askai.CareerSearch do
   require Ash.Query
   alias JosjobRag.Askai.Sources
 
-  def jobs(question, filters) do
+  def jobs(question, filters, opts \\ []) do
     tokens = terms(question)
 
     if tokens == [] do
@@ -30,7 +30,7 @@ defmodule JosjobRag.Askai.CareerSearch do
             posted_at DESC NULLS LAST, created_at DESC, id
           LIMIT 40
           """,
-          [Enum.join(tokens, " OR ")] ++
+          [Enum.join(tokens, if(opts[:match] == :any, do: " OR ", else: " "))] ++
             Enum.map(~w(location industry employment_type work_mode), &(filters[&1] || ""))
         )
         |> Enum.map(& &1["id"])

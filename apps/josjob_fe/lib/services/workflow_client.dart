@@ -71,6 +71,8 @@ class WorkflowClient {
             'These materials have no supported readable text. Ask your instructor for a text PDF, TXT or Markdown file.',
           'provider_unavailable' =>
             'AskAI could not reach an AI provider. Your question has been kept; please retry.',
+          'answer_unavailable' =>
+            'AskAI could not prepare a useful answer. Your question has been kept; please retry.',
           'stale_context' =>
             'Your sources or access changed. Please retry with the latest context.',
           'request_in_progress' =>

@@ -32,6 +32,13 @@ Clarification fix, 2026-12-02 (based on `13c8a66`): broad replies such as
 An already supplied role cannot produce the same clarification indefinitely;
 the backend allows one recovery attempt and retains citation/access checks.
 
+Career fallback update, 2026-12-02 (D24, based on `da1f23e`): direct matching no
+longer substitutes unrelated newest jobs when a role is absent. A bounded AI
+role-intent pass supplies aliases and role-family tags for related retrieval.
+Missing/related or insufficient career evidence can produce labelled general
+AI guidance with no fabricated citations; related listings are shown separately.
+Learning admission and ordinary D23 job discovery remain unchanged.
+
 User journey update, 2026-11-24 (working tree based on
 `fa8be2cfafa2a37eeeff05bd34dda199dc4c282b`): reviewed CV facts now populate
 the candidate profile and future application snapshots. Candidates can correct

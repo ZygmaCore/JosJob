@@ -5,11 +5,11 @@ defmodule JosjobRag.Askai.CareerContext do
   alias JosjobRag.{ApplicationSuggestions, CandidateProfile, CategoryRanking, Text}
   alias JosjobRag.Askai.{CareerSearch, Evidence}
 
-  def load(user, context, question) do
+  def load(user, context, question, opts \\ []) do
     include_cv? = context["include_my_cv"] == true
     cv = if include_cv?, do: saved_cv(user), else: nil
 
-    with {:ok, jobs} <- jobs(user, context, cv, question) do
+    with {:ok, jobs, match} <- jobs(user, context, cv, question, opts) do
       suggestions =
         if include_cv? and context["job_id"] do
           case ApplicationSuggestions.get(user, context["job_id"]) do
@@ -20,14 +20,21 @@ defmodule JosjobRag.Askai.CareerContext do
 
       org_ids = user |> Josjob.Authz.member_orgs() |> Enum.map(& &1.id)
       courses = Learning.visible_courses(org_ids)
-      query = get_in(context, ["filters", "q"]) || question
+
+      query =
+        if(opts[:related],
+          do: Enum.join(opts[:search_terms] || [], " "),
+          else: get_in(context, ["filters", "q"]) || question
+        )
+
       tokens = CareerSearch.terms(query)
       recommended = if suggestions, do: Enum.map(suggestions.courses, & &1.id), else: []
 
       courses =
         courses
         |> Enum.filter(
-          &(&1.id in recommended or overlap(tokens, "#{&1.title} #{&1.description}") > 0)
+          &(&1.id in recommended or
+              (tokens != [] and overlap(tokens, "#{&1.title} #{&1.description}") == length(tokens)))
         )
         |> Enum.sort_by(
           &{if(&1.id in recommended, do: 0, else: 1),
@@ -48,6 +55,12 @@ defmodule JosjobRag.Askai.CareerContext do
       {:ok,
        %{
          evidence: evidence,
+         retrieval_match:
+           if(match == "none" and courses != [],
+             do: if(opts[:related], do: "related", else: "direct"),
+             else: match
+           ),
+         search_plan: opts,
          retrieval_method: "structured",
          cv_context:
            if(include_cv?, do: if(profile == [], do: "missing", else: "included"), else: "off")
@@ -55,33 +68,71 @@ defmodule JosjobRag.Askai.CareerContext do
     end
   end
 
-  defp jobs(_user, %{"job_id" => id}, _cv, _question) do
+  defp jobs(_user, %{"job_id" => id}, _cv, _question, _opts) do
     case Listings.get(nil, id) do
-      {:ok, %{status: "active"} = job} -> {:ok, [job]}
+      {:ok, %{status: "active"} = job} -> {:ok, [job], "direct"}
       _ -> {:error, :not_found}
     end
   end
 
-  defp jobs(user, context, cv, question) do
+  defp jobs(user, context, cv, question, opts) do
     filters = Map.merge(context["filters"] || %{}, %{"scope" => "browse", "page_size" => 10})
     # With no CV opt-in, even the user's usual private ranking facts are excluded.
     result = if cv, do: CategoryRanking.list(user, cv, filters), else: Listings.list(nil, filters)
 
     case result do
       {:ok, page} ->
-        if String.trim(filters["q"] || "") == "" do
-          with {:ok, matches} <- CareerSearch.jobs(question, filters) do
-            jobs = if matches == [], do: page.jobs, else: matches
+        cond do
+          String.trim(filters["q"] || "") != "" ->
+            {:ok, Enum.take(page.jobs, 5), if(page.jobs == [], do: "none", else: "direct")}
 
-            jobs =
-              if cv && matches != [],
-                do: cv |> CategoryRanking.rank(jobs) |> Enum.map(& &1.job),
-                else: jobs
+          opts[:related] != true and CareerSearch.terms(question) == [] ->
+            {:ok, Enum.take(page.jobs, 5), if(page.jobs == [], do: "none", else: "overview")}
 
-            {:ok, Enum.take(jobs, 5)}
-          end
-        else
-          {:ok, Enum.take(page.jobs, 5)}
+          true ->
+            families = opts[:role_families] || []
+
+            query =
+              if(opts[:related],
+                do:
+                  Enum.join(
+                    (opts[:search_terms] || []) ++ CategoryRanking.role_search_terms(families),
+                    " "
+                  ),
+                else: question
+              )
+
+            with {:ok, matches} <-
+                   CareerSearch.jobs(query, filters,
+                     match: if(opts[:related], do: :any, else: :all)
+                   ) do
+              matches =
+                if opts[:related] == true and families != [],
+                  do:
+                    Enum.filter(matches, fn job ->
+                      Enum.any?(CategoryRanking.categories(job), &(&1 in families))
+                    end),
+                  else:
+                    if(opts[:related],
+                      do:
+                        Enum.filter(matches, &title_alias?(&1.title, opts[:search_terms] || [])),
+                      else: matches
+                    )
+
+              jobs = matches
+
+              jobs =
+                if cv && matches != [],
+                  do: cv |> CategoryRanking.rank(jobs) |> Enum.map(& &1.job),
+                  else: jobs
+
+              {:ok, Enum.take(jobs, 5),
+               cond do
+                 jobs == [] -> "none"
+                 opts[:related] -> "related"
+                 true -> "direct"
+               end}
+            end
         end
 
       {:error, {:invalid_params, _}} ->
@@ -184,4 +235,13 @@ defmodule JosjobRag.Askai.CareerContext do
   end
 
   defp overlap(tokens, text), do: Enum.count(tokens, &String.contains?(String.downcase(text), &1))
+
+  defp title_alias?(title, aliases) do
+    Enum.any?(aliases, fn alias_name ->
+      Regex.match?(
+        ~r/(?:^|[^\p{L}\p{N}])#{Regex.escape(String.downcase(alias_name))}(?:$|[^\p{L}\p{N}])/u,
+        String.downcase(title)
+      )
+    end)
+  end
 end

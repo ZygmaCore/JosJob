@@ -1,6 +1,6 @@
 # AskAI API and operations
 
-AskAI answers learning and career questions from authorized JosJob evidence. The Flutter entry point is `/askai`, also available from the dashboard, Jobs, CV and course-material views. [The implementation plan](../plans/2026-12-01-askai-rag.md) records the scope and deferred work.
+AskAI answers learning and career questions from authorized JosJob evidence, with labelled general AI guidance when career sources are unavailable or insufficient. The Flutter entry point is `/askai`, also available from the dashboard, Jobs, CV and course-material views. [The implementation plan](../plans/2026-12-01-askai-rag.md) records the initial scope and deferred work; D24 extends career fallback behavior.
 
 ## Enable AskAI
 
@@ -66,11 +66,18 @@ sign-in.
 The floating-chat Chrome check also passed guest launcher → sign-in → Enter
 submission to NVIDIA, source rendering, close/reopen and desktop-to-mobile
 resize with the answer preserved and no uncaught browser errors. The full
-Flutter suite passes 142 tests, including draft/message retention on resize.
+Flutter suite passes 143 tests, including draft/message retention on resize and
+general-guidance labels with separate related-source cards.
 The natural-chat check answered an Elixir question without a role filter, asked
 which role an ambiguous salary question referred to, and used the role reply to
 answer that original question with citations. General questions do not require
 a target role when the available evidence can answer them directly.
+The D24 live NVIDIA API check answered an unlisted `marine biologist` clarification
+with labelled general guidance and no citations, matched `MLOps` to related role
+families with separately authorized listing cards, and retained sourced answers
+for `backend`. Backend `mix precommit` passes, including 256 web tests.
+Chrome also verified a real NVIDIA answer to the unlisted-role clarification
+and rendered its general-guidance label without citation cards.
 
 ## Add learning material
 
@@ -82,13 +89,37 @@ The reconciler discovers up to 100 new/changed course documents per minute. An a
 
 ## Natural questions and role clarification
 
+Career answers use `answer_basis = sources` or `general_knowledge`. Direct source
+matches keep citation checks. A missing role match triggers a bounded intent
+pass (six-second receive timeout, at most six aliases and three known family
+tags), then a search for related public roles under the same explicit filters.
+Unrecognized roles are not forced into an unrelated family. Planning failure
+still allows the normal general-advice request; actual provider outages remain
+provider errors. Ordinary job discovery makes no additional AI calls.
+
+With no matching evidence, related-only evidence, or an insufficient sourced
+answer, Career can request general model knowledge without forwarding retrieved
+job/CV text. This returns `status = answered`, `answer_basis = general_knowledge`
+and empty `citations`. The UI labels it **General AI guidance**. Authorized
+`related_sources`, if any, appear separately as **RELATED IN JOSJOB**. They are
+not citations proving requirements for the requested role. If opted-in CV facts
+were excluded from general generation, `cv_context` is `not_used`.
+
+`retrieval_match` is `direct`, `overview`, `related` or `none`. Role aliases/tags
+are internal search hints, never client-provided ownership or access overrides.
+The server rechecks related records using the same plan before returning them.
+Factual claims about current JosJob vacancies, employers and salaries still
+require sources; general guidance must not invent those facts or source URLs.
+Learning has no general-knowledge fallback and preserves material authorization.
+All planning/generation attempts share the existing 30-second request deadline.
+
 Short replies such as `backend` resolve the pending question as a broad role
 family; they do not require an exact job title. Generation receives the combined
 original request and reply, the latest message, and recognized role families.
 Opening no particular job listing does not mean that the role is still unknown.
 If a provider asks for the supplied role again, AskAI makes one bounded recovery
 attempt under the existing request deadline. A persistent repeat returns the
-provider error with safe source links instead of another copy of the question.
+`answer_unavailable` error with safe source links instead of another copy of the question.
 Other genuinely missing details and explicitly rejected roles remain eligible
 for clarification.
 
@@ -108,7 +139,8 @@ links. The next reply carries only the pending user clarification context,
 bounded to 4,000 characters. It clears after a substantive answer, new chat or
 context/account change. Other earlier messages remain display-only; they are
 not sent as general conversation history. Sourced factual answers still require
-validated citations. Genuinely unavailable evidence remains an honest empty state.
+validated citations. Learning questions without evidence retain the empty state;
+Career may use the labelled general-guidance path above.
 
 ## Ask a question
 
@@ -155,7 +187,7 @@ Allowed filters are `q`, `location`, `industry`, `employment_type` and `work_mod
 
 Questions contain 1–2,000 characters. Optional top-level `clarification_for` contains 1–4,000 characters of pending user clarification context; it grants no source access. Context accepts only the documented fields; user/org/source owner overrides are rejected. There is one active request per user and a database-backed limit of ten questions per minute. Reusing an active request ID cannot start a second generation; reusing it with a different payload returns a conflict. Completed answers are not cached or resumable. The server deadline is 30 seconds and the client waits up to 35 seconds.
 
-Success returns `data` with `request_id`, `mode`, `status`, `answer`, `citations`, `retrieval_method`, `cv_context`, `provider` and `model`. Status is `answered`, `needs_clarification` or `insufficient_context`; CV context is `off`, `included` or `missing`. Citation IDs such as `S1` are generated from retrieved records and checked against inline references before an answer is accepted.
+Success returns `data` with `request_id`, `mode`, `status`, `answer`, `citations`, `answer_basis`, `retrieval_match`, `related_sources`, `retrieval_method`, `cv_context`, `provider` and `model`. Status is `answered`, `needs_clarification` or `insufficient_context`; CV context is `off`, `included`, `missing` or `not_used`. Citation IDs such as `S1` are generated from retrieved records and checked against inline references before a sourced answer is accepted. General answers have no citations.
 
 Each citation includes `id`, `kind`, `source_id`, `title`, `excerpt`, `route` and a revision hash. Learning citations also include version metadata. Page numbers are omitted because the extractor does not yet preserve verified page locations. Flutter renders generated answer text without activating model-supplied links.
 
@@ -166,9 +198,9 @@ Each citation includes `id`, `kind`, `source_id`, `title`, `excerpt`, `route` an
 | 409 | `indexing`, `stale_context`, `request_in_progress`, `idempotency_conflict` |
 | 422 | `invalid_params`, `unsupported_materials` |
 | 429 | `rate_limited` |
-| 503 | `disabled`, `index_failed`, `provider_unavailable`, `unavailable` |
+| 503 | `disabled`, `index_failed`, `provider_unavailable`, `answer_unavailable`, `unavailable` |
 
-`provider_unavailable` can also return `sources`: safe source cards reauthorized after the failed generation. It never returns a fabricated answer. Flutter preserves the question for retry. Access or evidence changes during generation discard the answer. Citation membership checks establish source identity; they do not prove that every generated claim is entailed by its source.
+`provider_unavailable` and `answer_unavailable` can also return `sources`: safe source cards reauthorized after the failed generation. Flutter preserves the question for retry. `answer_unavailable` distinguishes repeated role clarification from an unreachable provider. Access or evidence changes during generation discard the answer. Citation membership checks establish source identity; they do not prove that every generated claim is entailed by its source.
 
 ## Open or reindex a document source
 

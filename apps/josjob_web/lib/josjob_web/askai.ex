@@ -106,9 +106,41 @@ defmodule JosjobWeb.Askai do
   end
 
   defp load(user, request) do
-    if request.context["mode"] == "learning",
-      do: LearningContext.load(user, request.context, lookup_question(request)),
-      else: CareerContext.load(user, request.context, lookup_question(request))
+    if request.context["mode"] == "learning" do
+      LearningContext.load(user, request.context, lookup_question(request))
+    else
+      with {:ok, context} <- CareerContext.load(user, request.context, lookup_question(request)) do
+        unknown_reply? =
+          request.clarification_for != nil and
+            JosjobRag.CategoryRanking.categories(%{
+              title: request.question,
+              requirements: JosjobRag.Askai.CareerSearch.terms(request.question)
+            }) == []
+
+        if (context.retrieval_match == "none" or unknown_reply?) and
+             is_nil(request.context["job_id"]) and
+             String.trim(get_in(request.context, ["filters", "q"]) || "") == "" do
+          planner = Application.get_env(:josjob_web, :askai_role_planner, JosjobAi.Askai.Answerer)
+
+          plan =
+            case planner.plan_role(generation_question(request)) do
+              {:ok, plan} -> plan
+              _ -> %{role: "", search_terms: [], role_families: []}
+            end
+
+          opts = [
+            related: true,
+            search_terms: plan.search_terms,
+            role_families: plan.role_families,
+            target_role: plan.role
+          ]
+
+          CareerContext.load(user, request.context, lookup_question(request), opts)
+        else
+          {:ok, context}
+        end
+      end
+    end
   end
 
   defp generate(_user, %{context: %{"mode" => "learning"}} = request, %{evidence: []} = context),
@@ -117,13 +149,25 @@ defmodule JosjobWeb.Askai do
   defp generate(user, request, context) do
     generator = Application.get_env(:josjob_web, :askai_answerer, JosjobAi.Askai.Answerer)
 
-    question = generation_question(request)
-    generated = generate_answer(generator, question, context.evidence)
+    question =
+      generation_question(request)
+      |> Map.put(:target_role, Keyword.get(Map.get(context, :search_plan, []), :target_role, ""))
+      |> Map.put(:allow_general_knowledge, request.context["mode"] == "career")
+      |> Map.put(
+        :knowledge_only,
+        request.context["mode"] == "career" and
+          Map.get(context, :retrieval_match) in ["none", "related"]
+      )
 
-    if current?(user, request, context.evidence) do
+    {generated, used_evidence} = generate_answer(generator, question, context.evidence)
+
+    if current?(user, request, context.evidence, Map.get(context, :search_plan, [])) do
       case generated do
         {:ok, answer} ->
-          {:ok, response(request, context, answer, validate_citations(answer, context.evidence))}
+          {:ok, response(request, context, answer, validate_citations(answer, used_evidence))}
+
+        {:error, :answer_unavailable} ->
+          {:error, {:answer_unavailable, Enum.map(context.evidence, &Evidence.public/1)}}
 
         _ ->
           {:error, {:provider_unavailable, Enum.map(context.evidence, &Evidence.public/1)}}
@@ -161,21 +205,54 @@ defmodule JosjobWeb.Askai do
   end
 
   defp generate_answer(generator, question, evidence) do
-    result = generator.generate(question, evidence)
+    used = if question.knowledge_only, do: [], else: evidence
+    result = generator.generate(question, used)
 
     if repeats_supplied_role?(result, question) do
-      retried = generator.generate(Map.put(question, :retry_role_clarification, true), evidence)
+      retried = generator.generate(Map.put(question, :retry_role_clarification, true), used)
 
       if repeats_supplied_role?(retried, question),
-        do: {:error, :provider_unavailable},
-        else: retried
+        do: {{:error, :answer_unavailable}, used},
+        else: {retried, used}
     else
-      result
+      if question.allow_general_knowledge and not question.knowledge_only and
+           general_fallback?(result, used) do
+        fallback = question |> Map.put(:knowledge_only, true)
+        {generator.generate(fallback, []), []}
+      else
+        {result, used}
+      end
+    end
+  end
+
+  defp general_fallback?({:ok, %{status: status}}, _)
+       when status in ["insufficient_context", "general_answer"], do: true
+
+  defp general_fallback?({:ok, %{status: "answered"} = answer}, evidence),
+    do: validate_citations(answer, evidence) == []
+
+  defp general_fallback?(_, _), do: false
+
+  defp general_answer?(%{status: "general_answer", answer: answer, citation_ids: []}) do
+    String.trim(answer) != "" and not Regex.match?(~r/https?:|www\.|\[S\d+\]/iu, answer)
+  end
+
+  defp general_answer?(_), do: false
+
+  defp related_sources(context) do
+    if Map.get(context, :retrieval_match) == "related" do
+      context.evidence
+      |> Enum.filter(&(&1.kind in ["job", "course"]))
+      |> Enum.take(3)
+      |> Enum.map(&Evidence.public/1)
+    else
+      []
     end
   end
 
   defp repeats_supplied_role?({:ok, %{status: "needs_clarification", answer: answer}}, question) do
-    question.clarification_for != nil and question.role_families != [] and
+    question.clarification_for != nil and
+      (question.role_families != [] or question.target_role != "") and
       not Regex.match?(~r/\b(?:not|no|don't|dont|bukan|tidak|belum)\b/iu, question.latest_message) and
       Regex.match?(
         ~r/\b(?:which|what)\s+(?:specific\s+)?(?:role|position)|\brole\b.*\b(?:explore|interested)\b|\b(?:peran|posisi|bidang|karier)\b.*\b(?:apa|mana)\b/iu,
@@ -185,11 +262,11 @@ defmodule JosjobWeb.Askai do
 
   defp repeats_supplied_role?(_, _), do: false
 
-  def current?(user, request, evidence) do
+  def current?(user, request, evidence, opts \\ []) do
     if request.context["mode"] == "learning" do
       LearningContext.current?(user, request.context, evidence)
     else
-      case CareerContext.load(user, request.context, lookup_question(request)) do
+      case CareerContext.load(user, request.context, lookup_question(request), opts) do
         {:ok, current} ->
           Enum.all?(evidence, fn item ->
             Enum.any?(
@@ -240,25 +317,33 @@ defmodule JosjobWeb.Askai do
   defp response(request, context, generated, citations) do
     answered? = citations != []
     clarification? = clarification?(generated)
+    general? = request.context["mode"] == "career" and general_answer?(generated)
 
     %{
       request_id: request.id,
       mode: request.context["mode"],
       status:
         cond do
-          answered? -> "answered"
+          answered? or general? -> "answered"
           clarification? -> "needs_clarification"
           true -> "insufficient_context"
         end,
       answer:
-        if(answered? or clarification?,
+        if(answered? or general? or clarification?,
           do: generated.answer,
           else:
             "I couldn't find enough evidence in your available sources. Try a more specific question or choose another context."
         ),
       citations: Enum.map(citations, &Evidence.public/1),
+      answer_basis: if(general?, do: "general_knowledge", else: "sources"),
+      retrieval_match: Map.get(context, :retrieval_match, "direct"),
+      related_sources: if(general?, do: related_sources(context), else: []),
       retrieval_method: context.retrieval_method,
-      cv_context: context.cv_context,
+      cv_context:
+        if(general? and context.cv_context == "included",
+          do: "not_used",
+          else: context.cv_context
+        ),
       provider: generated && generated.provider,
       model: generated && generated.model
     }

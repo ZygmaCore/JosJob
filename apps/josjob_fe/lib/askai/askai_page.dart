@@ -594,6 +594,33 @@ class _AskaiPageState extends State<AskaiPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (answer.answerBasis == 'general_knowledge')
+                const Padding(
+                  key: ValueKey('askai-general-guidance'),
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'General AI guidance',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brandBlue,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Not based on a matching JosJob source.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.5,
+                          color: AppColors.body,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               SelectableText(
                 answer.answer,
                 style: const TextStyle(
@@ -627,6 +654,20 @@ class _AskaiPageState extends State<AskaiPage> {
                 const SizedBox(height: 4),
                 for (final source in answer.citations) _sourceLink(source),
               ],
+              if (answer.relatedSources.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  'RELATED IN JOSJOB',
+                  style: TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 1.1,
+                    color: AppColors.body,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final source in answer.relatedSources)
+                  _sourceLink(source, related: true),
+              ],
             ],
           ),
         ),
@@ -634,7 +675,7 @@ class _AskaiPageState extends State<AskaiPage> {
     ),
   );
 
-  Widget _sourceLink(AskaiCitation source) => Padding(
+  Widget _sourceLink(AskaiCitation source, {bool related = false}) => Padding(
     padding: const EdgeInsets.only(top: 5),
     child: TextButton(
       key: ValueKey('askai-source-${source.id}-${source.title}'),
@@ -652,7 +693,7 @@ class _AskaiPageState extends State<AskaiPage> {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              '[${source.id}] ${source.title}',
+              related ? source.title : '[${source.id}] ${source.title}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, height: 1.5),

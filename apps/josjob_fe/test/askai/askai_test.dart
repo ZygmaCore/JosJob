@@ -245,6 +245,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    'general AI guidance is labelled and related listings are not presented as citations',
+    (tester) async {
+      desktop(tester);
+      final data = answer();
+      final result = data['data'] as Map<String, dynamic>;
+      result['answer_basis'] = 'general_knowledge';
+      result['related_sources'] = result['citations'];
+      result['citations'] = [];
+      result['answer'] =
+          'General advice for a role outside the available listings.';
+      final api = AskaiApi(
+        client: MockClient((_) async => http.Response(jsonEncode(data), 200)),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AskaiPage(api: api, authorize: authorize),
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('askai-question')),
+        'MLOps',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('askai-submit')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('askai-general-guidance')),
+        findsOneWidget,
+      );
+      expect(find.text('General AI guidance'), findsOneWidget);
+      expect(find.text('RELATED IN JOSJOB'), findsOneWidget);
+      expect(find.text('SOURCES'), findsNothing);
+      expect(find.text('Developer'), findsOneWidget);
+      expect(find.text('[S1] Developer'), findsNothing);
+    },
+  );
+
   testWidgets('changing mode discards an in-flight answer', (tester) async {
     desktop(tester);
     final pending = Completer<http.Response>();

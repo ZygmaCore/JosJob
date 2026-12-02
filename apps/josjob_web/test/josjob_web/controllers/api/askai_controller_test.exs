@@ -8,8 +8,10 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
   setup do
     config = Application.get_env(:josjob_rag, :askai)
     answerer = Application.get_env(:josjob_web, :askai_answerer)
+    planner = Application.get_env(:josjob_web, :askai_role_planner)
     Application.put_env(:josjob_rag, :askai, enabled: true)
     Application.put_env(:josjob_web, :askai_answerer, JosjobWeb.TestAskaiAnswerer)
+    Application.put_env(:josjob_web, :askai_role_planner, JosjobWeb.TestAskaiAnswerer)
     Application.put_env(:josjob_web, :askai_test_pid, self())
 
     on_exit(fn ->
@@ -22,6 +24,11 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
       Application.delete_env(:josjob_web, :askai_test_pid)
       Application.delete_env(:josjob_web, :askai_test_hook)
       Application.delete_env(:josjob_web, :askai_test_answer)
+      Application.delete_env(:josjob_web, :askai_test_role_plan)
+
+      if planner,
+        do: Application.put_env(:josjob_web, :askai_role_planner, planner),
+        else: Application.delete_env(:josjob_web, :askai_role_planner)
     end)
 
     user = user!()
@@ -262,6 +269,8 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
 
   test "a short backend reply resolves the original skills request and recovers a repeated role question",
        c do
+    job!(c.org, c.employer, %{"title" => "Backend Engineer"})
+
     Application.put_env(:josjob_web, :askai_test_answer, fn question, evidence ->
       assert question.role_families == ["backend"]
       assert question.latest_message == "backend"
@@ -324,7 +333,7 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
       |> Map.put("clarification_for", "What skills should I build next?")
 
     data = c.conn |> auth(c.user) |> post(~p"/api/askai/questions", request) |> json_response(503)
-    assert data["error"] == "provider_unavailable"
+    assert data["error"] == "answer_unavailable"
     assert_receive {:askai_question, %{latest_message: "backend"}}
     assert_receive {:askai_question, %{retry_role_clarification: true}}
     refute_receive {:askai_question, _}
@@ -398,8 +407,159 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
     data = ask(c, %{"mode" => "career", "job_id" => c.job.id, "include_my_cv" => true})["data"]
     assert data["cv_context"] == "missing"
     data = ask(c, %{"mode" => "career", "filters" => %{"q" => "absent-skill-xyz"}})["data"]
-    assert data["status"] == "insufficient_context"
+    assert data["status"] == "answered"
+    assert data["answer_basis"] == "general_knowledge"
     assert data["citations"] == []
+  end
+
+  test "an absent role receives labelled general knowledge without unrelated listings", c do
+    job!(c.org, c.employer, %{
+      "title" => "Customer Support Specialist",
+      "description" => "Support marine biologist clients.",
+      "requirements" => ["Customer Service"]
+    })
+
+    Application.put_env(:josjob_web, :askai_test_role_plan, %{
+      role: "marine biologist",
+      search_terms: ["marine biology"],
+      role_families: []
+    })
+
+    Application.put_env(:josjob_web, :askai_test_answer, fn question, evidence ->
+      assert question.knowledge_only
+      assert question.target_role == "marine biologist"
+      assert evidence == []
+
+      %{
+        status: "general_answer",
+        answer: "Study ecology and field research methods.",
+        citation_ids: [],
+        provider: "fixture",
+        model: "fixture"
+      }
+    end)
+
+    request =
+      payload()
+      |> Map.put("question", "marine biologist")
+      |> Map.put("clarification_for", "What skills should I build next?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", request)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["status"] == "answered"
+    assert data["answer_basis"] == "general_knowledge"
+    assert data["retrieval_match"] == "none"
+    assert data["citations"] == []
+    assert data["related_sources"] == []
+  end
+
+  test "semantic family tags return related public roles while preserving explicit filters", c do
+    devops =
+      job!(c.org, c.employer, %{
+        "title" => "DevOps Engineer",
+        "requirements" => ["Docker", "Kubernetes"]
+      })
+
+    hidden = job!(c.org, c.employer, %{"title" => "DevOps Engineer", "status" => "draft"})
+    elsewhere = job!(c.org, c.employer, %{"title" => "DevOps Engineer", "location" => "Jakarta"})
+
+    Application.put_env(:josjob_web, :askai_test_role_plan, %{
+      role: "MLOps",
+      search_terms: ["devops"],
+      role_families: ["infrastructure"]
+    })
+
+    request =
+      payload(%{"mode" => "career", "filters" => %{"location" => "Bandung"}})
+      |> Map.put("question", "What should an MLOps professional learn?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", request)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["answer_basis"] == "general_knowledge"
+    assert data["retrieval_match"] == "related"
+    assert Enum.any?(data["related_sources"], &(&1["source_id"] == devops.id))
+    refute Enum.any?(data["related_sources"], &(&1["source_id"] in [hidden.id, elsewhere.id]))
+    assert data["citations"] == []
+  end
+
+  test "related sources are reauthorized after general generation", c do
+    devops =
+      job!(c.org, c.employer, %{"title" => "DevOps Engineer", "requirements" => ["Docker"]})
+
+    Application.put_env(:josjob_web, :askai_test_role_plan, %{
+      role: "MLOps",
+      search_terms: ["devops"],
+      role_families: ["infrastructure"]
+    })
+
+    Application.put_env(:josjob_web, :askai_test_hook, fn ->
+      Sources.query!("UPDATE jobs SET status = 'expired' WHERE id::text = $1", [devops.id])
+    end)
+
+    request = payload() |> Map.put("question", "MLOps")
+    data = c.conn |> auth(c.user) |> post(~p"/api/askai/questions", request) |> json_response(409)
+    assert data["error"] == "stale_context"
+  end
+
+  test "insufficient sourced evidence can use general advice without forwarding saved CV facts",
+       c do
+    {:ok, _} = JosjobJob.CurriculumVitae.save_for(c.user, %{"skills" => ["PrivateSkill"]})
+
+    Application.put_env(:josjob_web, :askai_test_answer, fn question, evidence ->
+      if question.knowledge_only do
+        assert evidence == []
+
+        %{
+          status: "general_answer",
+          answer: "General learning directions.",
+          citation_ids: [],
+          provider: "fixture",
+          model: "fixture"
+        }
+      else
+        assert Enum.any?(evidence, &(&1.kind == "my_profile"))
+
+        %{
+          status: "insufficient_context",
+          answer: "",
+          citation_ids: [],
+          provider: "fixture",
+          model: "fixture"
+        }
+      end
+    end)
+
+    data = ask(c, %{"mode" => "career", "job_id" => c.job.id, "include_my_cv" => true})["data"]
+    assert data["answer_basis"] == "general_knowledge"
+    assert data["cv_context"] == "not_used"
+    assert data["citations"] == []
+  end
+
+  test "general knowledge cannot bypass inaccessible learning contexts or supply fabricated citations",
+       c do
+    Application.put_env(:josjob_web, :askai_test_answer, %{
+      status: "general_answer",
+      answer: "An invented fact [S99]",
+      citation_ids: ["S99"],
+      provider: "fixture",
+      model: "fixture"
+    })
+
+    l = learning!(c, false)
+    assert %{"error" => "not_found"} = ask(c, l.context, 404)
+
+    assert ask(c, %{"mode" => "career", "job_id" => c.job.id})["data"]["status"] ==
+             "insufficient_context"
   end
 
   test "new or revoked source access is denied before generation", c do

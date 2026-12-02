@@ -178,6 +178,70 @@ defmodule JosjobAi.Askai.AnswererTest do
              )
   end
 
+  test "role planning returns bounded aliases and known family tags without forcing unknown roles" do
+    Application.put_env(:josjob_ai, :askai, provider: :nvidia, nvidia_key: "test")
+
+    http = fn _, opts ->
+      assert opts[:receive_timeout] == 6_000
+      assert opts[:json].max_tokens == 400
+
+      assert opts[:json].response_format.json_schema.schema.required == [
+               "role",
+               "search_terms",
+               "role_families"
+             ]
+
+      content =
+        Jason.encode!(%{
+          role: "marine biologist",
+          search_terms: ["marine biology"],
+          role_families: []
+        })
+
+      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}}]}}}
+    end
+
+    assert {:ok, %{role: "marine biologist", role_families: []}} =
+             Answerer.plan_role(%{latest_message: "marine biologist"}, http: http)
+
+    bad = fn _, _ ->
+      content =
+        Jason.encode!(%{
+          role: "unknown",
+          search_terms: ["unknown"],
+          role_families: ["invented-family"]
+        })
+
+      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}}]}}}
+    end
+
+    assert {:error, :invalid_plan} = Answerer.plan_role("unknown", http: bad)
+  end
+
+  test "general career knowledge has a distinct response status and no invented citations" do
+    Application.put_env(:josjob_ai, :askai, provider: :nvidia, nvidia_key: "test")
+
+    http = fn _, opts ->
+      assert "general_answer" in opts[:json].response_format.json_schema.schema.properties.status.enum
+      refute "answered" in opts[:json].response_format.json_schema.schema.properties.status.enum
+      assert hd(opts[:json].messages).content =~ "GENERAL AI GUIDANCE"
+
+      content =
+        Jason.encode!(%{
+          status: "general_answer",
+          answer: "Study ecology and research methods.",
+          citations: []
+        })
+
+      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}}]}}}
+    end
+
+    question = %{mode: "career", knowledge_only: true, allow_general_knowledge: true}
+
+    assert {:ok, %{status: "general_answer", citation_ids: []}} =
+             Answerer.generate(question, [], http: http)
+  end
+
   test "malformed and oversized generated content is rejected" do
     Application.put_env(:josjob_ai, :askai, api_key: "test")
 

@@ -11,13 +11,17 @@ class AskaiCitation {
 }
 
 class AskaiAnswer {
-  final String status, answer, method, cvContext;
-  final List<AskaiCitation> citations;
+  final String status, answer, method, cvContext, answerBasis;
+  final List<AskaiCitation> citations, relatedSources;
   AskaiAnswer.fromJson(Map<String, dynamic> j)
     : status = j['status'] as String,
       answer = j['answer'] as String,
       method = j['retrieval_method'] as String,
       cvContext = j['cv_context'] as String,
+      answerBasis = j['answer_basis'] as String? ?? 'sources',
+      relatedSources = ((j['related_sources'] as List?) ?? [])
+          .map((c) => AskaiCitation.fromJson(c as Map<String, dynamic>))
+          .toList(),
       citations = (j['citations'] as List)
           .map((c) => AskaiCitation.fromJson(c as Map<String, dynamic>))
           .toList();

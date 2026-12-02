@@ -44,6 +44,12 @@ defmodule JosjobWeb.Api.AskaiController do
       |> put_status(:service_unavailable)
       |> json(%{error: "provider_unavailable", sources: sources})
 
+  defp error(conn, {:answer_unavailable, sources}),
+    do:
+      conn
+      |> put_status(:service_unavailable)
+      |> json(%{error: "answer_unavailable", sources: sources})
+
   defp error(conn, reason) do
     status =
       case reason do
