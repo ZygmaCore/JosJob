@@ -19,7 +19,7 @@ Future<SnapPayOutcome> payWithMidtrans({
   await _ensureSnapJs(clientKey);
 
   final snap = web.window.getProperty('snap'.toJS);
-  if (snap is! JSObject) {
+  if (snap == null || !snap.isA<JSObject>()) {
     throw StateError('Midtrans snap.js did not load.');
   }
 
@@ -47,7 +47,7 @@ Future<SnapPayOutcome> payWithMidtrans({
   );
 
   try {
-    snap.callMethod('pay'.toJS, snapToken.toJS, options);
+    (snap as JSObject).callMethod('pay'.toJS, snapToken.toJS, options);
   } catch (_) {
     complete(SnapPayOutcome.failed);
   }
@@ -57,7 +57,7 @@ Future<SnapPayOutcome> payWithMidtrans({
 /// Inject the snap.js `<script>` tag (with `data-client-key`) once; no-op when
 /// `window.snap` already exists.
 Future<void> _ensureSnapJs(String clientKey) async {
-  if (web.window.hasProperty('snap'.toJS)) return;
+  if (web.window.hasProperty('snap'.toJS).toDart) return;
 
   // A script tag is already present but snap.js hasn't finished loading.
   if (web.document.querySelector('script[data-client-key]') != null) {
@@ -81,9 +81,7 @@ Future<void> _ensureSnapJs(String clientKey) async {
     'error',
     ((web.Event _) {
       if (!loaded.isCompleted) {
-        loaded.completeError(
-          StateError('Failed to load Midtrans snap.js.'),
-        );
+        loaded.completeError(StateError('Failed to load Midtrans snap.js.'));
       }
     }).toJS,
   );
@@ -93,7 +91,7 @@ Future<void> _ensureSnapJs(String clientKey) async {
 
 Future<void> _waitForSnap() async {
   for (var i = 0; i < 100; i++) {
-    if (web.window.hasProperty('snap'.toJS)) return;
+    if (web.window.hasProperty('snap'.toJS).toDart) return;
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   throw StateError('Midtrans snap.js did not load.');
