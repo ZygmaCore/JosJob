@@ -197,7 +197,7 @@ class _CurriculumVitaeViewState extends State<CurriculumVitaeView> {
           ),
           IconButton(
             key: const ValueKey('cv-askai'),
-            tooltip: 'AskAI career guidance',
+            tooltip: 'JosJob career guidance',
             onPressed: () => openAskai(context),
             icon: const Icon(
               Icons.auto_awesome_outlined,

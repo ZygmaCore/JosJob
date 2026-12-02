@@ -372,7 +372,7 @@ class _CoursePreviewSheetState extends State<_CoursePreviewSheet> {
               courseId: widget.course.id,
             ),
             icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('AskAI about these materials'),
+            label: const Text('Ask JosJob about these materials'),
           ),
         ),
         const SizedBox(height: 10),

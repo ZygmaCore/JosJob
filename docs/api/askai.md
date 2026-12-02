@@ -1,5 +1,7 @@
 # AskAI API and operations
 
+The assistant's user-facing name is **JosJob** (D25).
+
 AskAI answers learning and career questions from authorized JosJob evidence, with labelled general AI guidance when career sources are unavailable or insufficient. The Flutter entry point is `/askai`, also available from the dashboard, Jobs, CV and course-material views. [The implementation plan](../plans/2026-12-01-askai-rag.md) records the initial scope and deferred work; D24 extends career fallback behavior.
 
 ## Enable AskAI

@@ -353,7 +353,7 @@ class _AskaiPageState extends State<AskaiPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'AskAI',
+                'JosJob',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -380,7 +380,7 @@ class _AskaiPageState extends State<AskaiPage> {
         if (widget.onClose != null)
           IconButton(
             key: const ValueKey('askai-close'),
-            tooltip: 'Close AskAI',
+            tooltip: 'Close JosJob',
             onPressed: widget.onClose,
             icon: const Icon(Icons.close_rounded, size: 21),
             color: AppColors.body,
@@ -450,7 +450,7 @@ class _AskaiPageState extends State<AskaiPage> {
       _avatar(size: 46),
       const SizedBox(height: 18),
       const Text(
-        "Hi, I'm AskAI.",
+        "Hi, I'm JosJob.",
         style: TextStyle(
           fontSize: 25,
           height: 1.2,
@@ -572,7 +572,7 @@ class _AskaiPageState extends State<AskaiPage> {
             _avatar(size: 24),
             const SizedBox(width: 7),
             const Text(
-              'AskAI',
+              'JosJob',
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ],
@@ -771,8 +771,8 @@ class _AskaiPageState extends State<AskaiPage> {
                     enabled: !_busy,
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                      hintText: 'Message AskAI…',
-                      semanticCounterText: 'Message AskAI',
+                      hintText: 'Message JosJob…',
+                      semanticCounterText: 'Message JosJob',
                       counterText: '',
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -838,7 +838,7 @@ class _AskaiPageState extends State<AskaiPage> {
               style: TextStyle(fontSize: 12),
             ),
             subtitle: const Text(
-              'Only saved skills are shared with AskAI, never your CV file or contact details.',
+              'Only saved skills are shared with JosJob, never your CV file or contact details.',
               style: TextStyle(fontSize: 11, height: 1.5),
             ),
             value: _includeCv,

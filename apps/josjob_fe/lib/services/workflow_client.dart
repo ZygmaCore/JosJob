@@ -62,7 +62,7 @@ class WorkflowClient {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = switch (body['error']) {
-          'disabled' => 'AskAI is not enabled on this server yet.',
+          'disabled' => 'JosJob is not enabled on this server yet.',
           'indexing' =>
             'Your course materials are being prepared. Please try again shortly.',
           'index_failed' =>
@@ -70,9 +70,9 @@ class WorkflowClient {
           'unsupported_materials' =>
             'These materials have no supported readable text. Ask your instructor for a text PDF, TXT or Markdown file.',
           'provider_unavailable' =>
-            'AskAI could not reach an AI provider. Your question has been kept; please retry.',
+            'JosJob could not reach an AI provider. Your question has been kept; please retry.',
           'answer_unavailable' =>
-            'AskAI could not prepare a useful answer. Your question has been kept; please retry.',
+            'JosJob could not prepare a useful answer. Your question has been kept; please retry.',
           'stale_context' =>
             'Your sources or access changed. Please retry with the latest context.',
           'request_in_progress' =>

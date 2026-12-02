@@ -406,7 +406,7 @@ class _UploadDocumentPageState extends State<UploadDocumentPage> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Selecting a course shares this file as course material. AskAI can index text PDFs, TXT and Markdown files.',
+                    'Selecting a course shares this file as course material. JosJob can index text PDFs, TXT and Markdown files.',
                   ),
                 ],
                 const SizedBox(height: 24),

@@ -41,7 +41,7 @@ class _TopBar extends StatelessWidget {
               IconButton(
                 key: const ValueKey('dashboard-askai'),
                 onPressed: () => openAskai(context),
-                tooltip: 'AskAI',
+                tooltip: 'JosJob',
                 icon: const Icon(Icons.auto_awesome_outlined),
               ),
               IconButton(

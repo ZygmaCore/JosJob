@@ -153,7 +153,7 @@ class AskaiLauncher extends StatelessWidget {
           ? const Icon(Icons.close_rounded, size: 21)
           : artwork ?? const Icon(Icons.chat_bubble_outline_rounded, size: 21),
       label: Text(
-        isOpen ? 'Close AskAI' : 'AskAI',
+        isOpen ? 'Close JosJob' : 'JosJob',
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
@@ -294,7 +294,7 @@ class _AskaiChatHostState extends State<AskaiChatHost> {
                               _close,
                         },
                         child: Semantics(
-                          label: 'AskAI chat',
+                          label: 'JosJob chat',
                           scopesRoute: true,
                           namesRoute: true,
                           explicitChildNodes: true,
@@ -366,12 +366,12 @@ class _AskaiChatHostState extends State<AskaiChatHost> {
             children: [
               const Expanded(
                 child: Text(
-                  'AskAI',
+                  'JosJob',
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                 ),
               ),
               IconButton(
-                tooltip: 'Close AskAI',
+                tooltip: 'Close JosJob',
                 onPressed: _close,
                 icon: const Icon(Icons.close_rounded),
               ),

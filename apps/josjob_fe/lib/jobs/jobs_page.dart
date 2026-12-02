@@ -60,7 +60,7 @@ class JobsPage extends StatelessWidget {
         IconButton(
           key: const ValueKey('jobs-askai'),
           onPressed: () => openAskai(context),
-          tooltip: 'AskAI career guidance',
+          tooltip: 'JosJob career guidance',
           icon: const Icon(Icons.auto_awesome_outlined),
         ),
         if (!Session.instance.isSignedIn)
