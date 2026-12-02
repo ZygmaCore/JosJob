@@ -82,6 +82,16 @@ The reconciler discovers up to 100 new/changed course documents per minute. An a
 
 ## Natural questions and role clarification
 
+Short replies such as `backend` resolve the pending question as a broad role
+family; they do not require an exact job title. Generation receives the combined
+original request and reply, the latest message, and recognized role families.
+Opening no particular job listing does not mean that the role is still unknown.
+If a provider asks for the supplied role again, AskAI makes one bounded recovery
+attempt under the existing request deadline. A persistent repeat returns the
+provider error with safe source links instead of another copy of the question.
+Other genuinely missing details and explicitly rejected roles remain eligible
+for clarification.
+
 The chat has no separate role input. AskAI uses a role or skill named in the
 message, and answers broad questions when available evidence is sufficient.
 When a target role is essential but missing, the model asks for it in the chat

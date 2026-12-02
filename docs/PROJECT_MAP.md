@@ -27,6 +27,11 @@ reply; other earlier messages remain display-only. See [the AskAI API and operat
 admission, verification and deployment checks. The historical Atomic ingestion
 path below remains separate and is not used for AskAI authorization.
 
+Clarification fix, 2026-12-02 (based on `13c8a66`): broad replies such as
+`backend` resolve the original request with explicit role-family context.
+An already supplied role cannot produce the same clarification indefinitely;
+the backend allows one recovery attempt and retains citation/access checks.
+
 User journey update, 2026-11-24 (working tree based on
 `fa8be2cfafa2a37eeeff05bd34dda199dc4c282b`): reviewed CV facts now populate
 the candidate profile and future application snapshots. Candidates can correct

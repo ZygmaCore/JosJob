@@ -241,10 +241,14 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
 
     assert_receive {:askai_question,
                     %{
-                      message: "Elixir developer",
+                      latest_message: "Elixir developer",
+                      message: resolved,
                       clarification_for: "What skills should I build?",
                       selected_job: false
                     }}
+
+    assert resolved =~ "What skills should I build?"
+    assert resolved =~ "User's clarification reply:\nElixir developer"
 
     for invalid <- [[], %{}, String.duplicate("x", 4001)] do
       request = payload() |> Map.put("clarification_for", invalid)
@@ -253,6 +257,107 @@ defmodule JosjobWeb.Api.AskaiControllerTest do
              |> auth(c.user)
              |> post(~p"/api/askai/questions", request)
              |> json_response(422)
+    end
+  end
+
+  test "a short backend reply resolves the original skills request and recovers a repeated role question",
+       c do
+    Application.put_env(:josjob_web, :askai_test_answer, fn question, evidence ->
+      assert question.role_families == ["backend"]
+      assert question.latest_message == "backend"
+      assert question.message =~ "What skills should I build next?"
+      assert question.message =~ "User's clarification reply:\nbackend"
+
+      if question[:retry_role_clarification] do
+        id = hd(evidence).id
+
+        %{
+          status: "answered",
+          answer: "Backend skills from the listing [#{id}].",
+          citation_ids: [id],
+          provider: "fixture",
+          model: "fixture"
+        }
+      else
+        %{
+          status: "needs_clarification",
+          answer: "Which role would you like to explore?",
+          citation_ids: [],
+          provider: "fixture",
+          model: "fixture"
+        }
+      end
+    end)
+
+    request =
+      payload()
+      |> Map.put("question", "backend")
+      |> Map.put("clarification_for", "What skills should I build next?")
+
+    data =
+      c.conn
+      |> auth(c.user)
+      |> post(~p"/api/askai/questions", request)
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["status"] == "answered"
+    assert data["citations"] != []
+    assert_receive {:askai_question, %{latest_message: "backend"}}
+    assert_receive {:askai_question, %{latest_message: "backend", retry_role_clarification: true}}
+    refute_receive {:askai_question, _}
+  end
+
+  test "a provider that keeps repeating an answered role question is stopped after one retry",
+       c do
+    Application.put_env(:josjob_web, :askai_test_answer, %{
+      status: "needs_clarification",
+      answer: "Which role would you like to explore?",
+      citation_ids: [],
+      provider: "fixture",
+      model: "fixture"
+    })
+
+    request =
+      payload()
+      |> Map.put("question", "backend")
+      |> Map.put("clarification_for", "What skills should I build next?")
+
+    data = c.conn |> auth(c.user) |> post(~p"/api/askai/questions", request) |> json_response(503)
+    assert data["error"] == "provider_unavailable"
+    assert_receive {:askai_question, %{latest_message: "backend"}}
+    assert_receive {:askai_question, %{retry_role_clarification: true}}
+    refute_receive {:askai_question, _}
+  end
+
+  test "new missing details and a rejected role do not trigger a recovery retry", c do
+    for {reply, clarification} <- [
+          {"backend", "Which location are you targeting?"},
+          {"not backend", "Which role would you like to explore?"}
+        ] do
+      Application.put_env(:josjob_web, :askai_test_answer, %{
+        status: "needs_clarification",
+        answer: clarification,
+        citation_ids: [],
+        provider: "fixture",
+        model: "fixture"
+      })
+
+      request =
+        payload()
+        |> Map.put("question", reply)
+        |> Map.put("clarification_for", "What skills should I build next?")
+
+      data =
+        c.conn
+        |> auth(c.user)
+        |> post(~p"/api/askai/questions", request)
+        |> json_response(200)
+        |> Map.fetch!("data")
+
+      assert data["status"] == "needs_clarification"
+      assert_receive {:askai_question, %{latest_message: ^reply}}
+      refute_receive {:askai_question, _}
     end
   end
 

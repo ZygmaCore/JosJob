@@ -11,6 +11,17 @@ defmodule JosjobAi.Askai.Answerer do
   No separate role field is required. Use a role or skill named in the message.
   A question can include message, mode, selected_job and clarification_for (the
   user's original question). Read a clarification reply together with that question.
+  On a clarification reply, message already combines the original request and
+  the user's supplied details; latest_message is the user's latest text.
+  Broad areas such as "backend", "frontend", "data", or "design" are valid role
+  choices. They do NOT require a more precise job title before answering.
+  role_families identifies role terms in the user's messages. selected_job only
+  says whether a specific listing was opened: false does NOT mean no role was given.
+  If the user replies "backend" to your role question, answer the original request
+  for backend development using matching evidence. Do not ask which role again.
+  When retry_role_clarification is true, your previous response incorrectly asked
+  for an already supplied role. Answer the resolved original request; only ask
+  about a different detail if it is genuinely essential to answering.
   Answer directly when the question and evidence are sufficient. Never choose an
   arbitrary job as the user's target role just because it appears in evidence.
   If a role is essential but the user has not named one and selected_job is false,

@@ -117,16 +117,8 @@ defmodule JosjobWeb.Askai do
   defp generate(user, request, context) do
     generator = Application.get_env(:josjob_web, :askai_answerer, JosjobAi.Askai.Answerer)
 
-    generated =
-      generator.generate(
-        %{
-          message: request.question,
-          clarification_for: request.clarification_for,
-          mode: request.context["mode"],
-          selected_job: not is_nil(request.context["job_id"])
-        },
-        context.evidence
-      )
+    question = generation_question(request)
+    generated = generate_answer(generator, question, context.evidence)
 
     if current?(user, request, context.evidence) do
       case generated do
@@ -140,6 +132,58 @@ defmodule JosjobWeb.Askai do
       {:error, :stale_context}
     end
   end
+
+  defp generation_question(request) do
+    original = request.clarification_for
+
+    message =
+      if original do
+        "Original request:\n#{original}\n\nUser's clarification reply:\n#{request.question}"
+      else
+        request.question
+      end
+
+    roles =
+      if request.context["mode"] == "career" do
+        JosjobRag.CategoryRanking.categories(%{title: lookup_question(request), requirements: []})
+      else
+        []
+      end
+
+    %{
+      message: message,
+      latest_message: request.question,
+      clarification_for: original,
+      role_families: roles,
+      mode: request.context["mode"],
+      selected_job: not is_nil(request.context["job_id"])
+    }
+  end
+
+  defp generate_answer(generator, question, evidence) do
+    result = generator.generate(question, evidence)
+
+    if repeats_supplied_role?(result, question) do
+      retried = generator.generate(Map.put(question, :retry_role_clarification, true), evidence)
+
+      if repeats_supplied_role?(retried, question),
+        do: {:error, :provider_unavailable},
+        else: retried
+    else
+      result
+    end
+  end
+
+  defp repeats_supplied_role?({:ok, %{status: "needs_clarification", answer: answer}}, question) do
+    question.clarification_for != nil and question.role_families != [] and
+      not Regex.match?(~r/\b(?:not|no|don't|dont|bukan|tidak|belum)\b/iu, question.latest_message) and
+      Regex.match?(
+        ~r/\b(?:which|what)\s+(?:specific\s+)?(?:role|position)|\brole\b.*\b(?:explore|interested)\b|\b(?:peran|posisi|bidang|karier)\b.*\b(?:apa|mana)\b/iu,
+        answer
+      )
+  end
+
+  defp repeats_supplied_role?(_, _), do: false
 
   def current?(user, request, evidence) do
     if request.context["mode"] == "learning" do
