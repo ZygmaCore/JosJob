@@ -257,13 +257,14 @@ class DocumentsApi {
     }
   }
 
-  /// Persists a standalone Document (course_id null) pointing at [url].
+  /// Persists a standalone document or an authorized course material.
   Future<DocItem> createDocument(
     String token, {
     required String title,
     required String url,
     String? mimeType,
     String? description,
+    String? courseId,
   }) async {
     final body = await _post(
       '/api/documents',
@@ -271,6 +272,7 @@ class DocumentsApi {
       body: {
         'title': title,
         'url': url,
+        'course_id': ?courseId,
         if (mimeType != null && mimeType.isNotEmpty) 'mime_type': mimeType,
         if (description != null && description.isNotEmpty)
           'description': description,

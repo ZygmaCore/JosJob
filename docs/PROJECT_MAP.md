@@ -25,6 +25,42 @@ Submit action. Course certificates and Additional certificates are separate;
 certificate confirmation offers a focused CV name correction and preserves the
 existing server-side immutable name lock. See [the UX contract](candidate-ux.md).
 
+AskAI update, 2026-12-01 (working tree based on
+`1157bdba404d760d12f1a32402555acb4d056651`): `/api/askai/questions` and Flutter
+`/askai` now connect Learning and Career questions to authorized
+evidence and cited generation. Learning uses canonical course documents,
+Oban indexing and separate pgvector passage tables; Career reads public active
+jobs, accessible course descriptions and explicitly selected owned CV skills.
+Normal D23 discovery still makes no AI/embedding calls. AskAI defaults off until
+configured. Its bottom-right launcher opens a left-side chat overlay without
+leaving the current page; course/job actions share that panel, and `/askai`
+deep links still work. Career retrieval uses the message itself without a role
+field. The model can ask for missing details and use a bounded clarification
+reply; other earlier messages remain display-only. See [the AskAI API and operations guide](api/askai.md) for setup,
+admission, verification and deployment checks. The historical Atomic ingestion
+path below remains separate and is not used for AskAI authorization.
+
+Clarification fix, 2026-12-02 (based on `13c8a66`): broad replies such as
+`backend` resolve the original request with explicit role-family context.
+An already supplied role cannot produce the same clarification indefinitely;
+the backend allows one recovery attempt and retains citation/access checks.
+
+Career fallback update, 2026-12-02 (D24, based on `da1f23e`): direct matching no
+longer substitutes unrelated newest jobs when a role is absent. A bounded AI
+role-intent pass supplies aliases and role-family tags for related retrieval.
+Missing/related or insufficient career evidence can produce labelled general
+AI guidance with no fabricated citations; related listings are shown separately.
+Learning admission and ordinary D23 job discovery remain unchanged.
+
+Integration update, 2026-12-02 (based on `f7f7036` and `8790b0e`): the dashboard
+assistant entry now opens the same global JosJob chat as the floating launcher.
+Current candidate navigation, course detail/study routes, and their sign-in
+continuations are retained. The assistant is named JosJob and its launcher says
+ASK JosJob. Failed login restores password focus after the fields are enabled.
+Integration verification passed: 160 Flutter tests, focused Flutter analysis,
+the release web build, and `mix precommit` (including 267 web tests). The web
+build also required explicit JS boolean/type conversions in Midtrans Snap.
+
 User journey update, 2026-11-24 (working tree based on
 `fa8be2cfafa2a37eeeff05bd34dda199dc4c282b`): reviewed CV facts now populate
 the candidate profile and future application snapshots. Candidates can correct

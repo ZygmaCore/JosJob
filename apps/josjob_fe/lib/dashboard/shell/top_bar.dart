@@ -47,16 +47,16 @@ class _TopBar extends StatelessWidget {
               if (mobile)
                 IconButton(
                   key: const ValueKey('ask-ai-open'),
-                  tooltip: 'Ask AI',
-                  onPressed: () => showAskAi(context),
+                  tooltip: 'ASK JosJob',
+                  onPressed: () => openAskai(context),
                   icon: const Icon(Icons.auto_awesome_rounded),
                 )
               else
                 FilledButton.icon(
                   key: const ValueKey('ask-ai-open'),
-                  onPressed: () => showAskAi(context),
+                  onPressed: () => openAskai(context),
                   icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                  label: const Text('Ask AI'),
+                  label: const Text('ASK JosJob'),
                 ),
               if (showDocuments)
                 IconButton(

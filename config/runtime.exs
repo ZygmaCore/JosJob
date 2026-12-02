@@ -9,6 +9,36 @@ source!([
   System.get_env()
 ])
 
+# AskAI is independent of CV extraction/ranking and disabled until explicitly enabled.
+if config_env() != :test do
+  askai_provider =
+    case env!("ASKAI_PROVIDER", :string, "auto") do
+      "auto" -> :auto
+      "nvidia" -> :nvidia
+      _ -> raise "ASKAI_PROVIDER must be auto or nvidia"
+    end
+
+  config :josjob_rag, :askai, enabled: env!("ASKAI_ENABLED", :string, "false") == "true"
+
+  config :josjob_rag, :askai_embeddings,
+    model: env!("ASKAI_EMBEDDING_MODEL", :string, "gemini-embedding-2"),
+    api_key:
+      if(env!("ASKAI_EMBEDDING_PROVIDER", :string, "gemini") == "lexical",
+        do: nil,
+        else: env!("GEMINI_API_KEY", :string, nil)
+      )
+
+  config :josjob_ai, :askai,
+    provider: askai_provider,
+    nvidia_key: env!("NVIDIA_API_KEY", :string, nil),
+    nvidia_model: env!("NVIDIA_CHAT_MODEL", :string, "nvidia/nemotron-3.5-lightning-30b-a3b"),
+    model: env!("ASKAI_CHAT_MODEL", :string, "gemini-3.5-flash-lite"),
+    api_key: env!("GEMINI_API_KEY", :string, nil),
+    router_url: env!("ASKAI_ROUTER_URL", :string, nil),
+    router_model: env!("ASKAI_ROUTER_MODEL", :string, nil),
+    router_key: env!("ASKAI_ROUTER_KEY", :string, nil)
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

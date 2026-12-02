@@ -35,6 +35,8 @@
 | D21 | Tambahkan chat untuk proses lamaran dan coaching; semua chat memakai tema visual bersama. | 2026-11-17 | User |
 | D22 | Lowongan aktif dapat dilihat publik tanpa login, membership organisasi, atau provisioning setelah registrasi. Login diperlukan untuk melamar; manajemen lowongan dan data hiring tetap memakai izin organisasi. | 2026-11-18 | User |
 | D23 | CV diproses sekali per versi PDF, lalu kategori dan skill tersimpan dipakai untuk mengurutkan listing biasa: kategori relevan/terkait, overlap skill, lalu recency. Tidak ada panggilan AI/embedding untuk membandingkan lowongan. Lowongan kurang relevan tetap terlihat di bawah. Menggantikan matching semantik pada alur discovery; Gemini/9Router tetap untuk ekstraksi CV. | 2026-11-23 | User |
+| D24 | AskAI Career mencari sumber langsung, lalu role terkait melalui alias/tag dari prompt. Jika sumber tidak cocok atau tidak cukup, AI boleh memberi panduan karier umum dengan label yang jelas, tanpa mengarang lowongan, gaji, atau sitasi JosJob. Learning tetap berbasis materi yang diizinkan; D23 tidak berubah. | 2026-12-02 | User |
+| D25 | Nama asisten AI yang tampil kepada pengguna adalah **JosJob**, termasuk identitas di chat, tombol, dan prompt persona. | 2026-12-02 | User |
 
 ## 2. Keputusan yang masih terbuka (level tim)
 

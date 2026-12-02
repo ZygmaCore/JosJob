@@ -64,6 +64,7 @@ defmodule JosjobWeb.MixProject do
       {:josjob_rt, in_umbrella: true},
       {:josjob_ms, in_umbrella: true},
       {:josjob_rag, in_umbrella: true},
+      {:josjob_ai, in_umbrella: true},
       {:ash_authentication_phoenix, "~> 2.0"},
       {:jason, "~> 1.2"},
       {:bandit, "~> 1.5"},

@@ -10,7 +10,7 @@ defmodule JosjobRag.Extractor do
   Returns {:ok, text} or {:error, reason}.
   """
   def extract(file_path) do
-    Logger.info("Extracting text from document: #{file_path}")
+    Logger.debug("Extracting document text")
 
     case Xberg.extract(input: %Xberg.ExtractInput{kind: :uri, uri: file_path}) do
       {:ok, {:ok, result}} ->
@@ -20,20 +20,20 @@ defmodule JosjobRag.Extractor do
         parse_extraction_result(result)
 
       {:error, reason} ->
-        Logger.error("Failed to extract text using Xberg: #{inspect(reason)}")
+        Logger.warning("Document text extraction failed")
         {:error, reason}
 
       {:error, type, message} ->
-        Logger.error("Failed to extract text using Xberg: #{type} - #{message}")
+        Logger.warning("Document text extraction failed")
         {:error, {type, message}}
 
       other ->
-        Logger.warning("Xberg returned unexpected format: #{inspect(other)}")
+        Logger.warning("Document extractor returned an unexpected format")
         {:error, {:unexpected_xberg_format, other}}
     end
   rescue
     e ->
-      Logger.error("Exception during Xberg extraction: #{inspect(e)}")
+      Logger.warning("Document text extraction failed")
       {:error, e}
   end
 
@@ -45,24 +45,24 @@ defmodule JosjobRag.Extractor do
     parse_results_list(results)
   end
 
-  defp parse_extraction_result(other) do
-    Logger.warning("Unrecognized extraction result structure: #{inspect(other)}")
+  defp parse_extraction_result(%{"results" => results}) when is_list(results),
+    do: parse_results_list(results)
+
+  defp parse_extraction_result(_other) do
+    Logger.warning("Document extractor returned no recognized text")
     {:error, :no_content_found}
   end
 
-  defp parse_results_list([first | _]) do
-    content =
-      Map.get(first, :content) ||
-        Map.get(first, :text) ||
-        Map.get(first, :djot_content)
+  defp parse_results_list(results) do
+    text =
+      results
+      |> Enum.map(
+        &(Map.get(&1, :content) || Map.get(&1, :text) || Map.get(&1, :djot_content) ||
+            Map.get(&1, "content") || Map.get(&1, "text") || "")
+      )
+      |> Enum.filter(&is_binary/1)
+      |> Enum.join("\n\n")
 
-    case content do
-      c when is_binary(c) and c != "" -> {:ok, c}
-      _ -> {:error, :no_content_found}
-    end
-  end
-
-  defp parse_results_list([]) do
-    {:error, :no_content_found}
+    if String.trim(text) == "", do: {:error, :no_content_found}, else: {:ok, text}
   end
 end

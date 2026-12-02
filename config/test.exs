@@ -1,6 +1,7 @@
 import Config
 
 config :josjob, Oban, testing: :manual
+config :josjob_rag, :askai_reconcile, false
 
 # Configure your database
 #
@@ -17,6 +18,10 @@ config :josjob, Josjob.Repo,
   database: "josjob_test#{System.get_env("MIX_TEST_PARTITION")}",
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: System.schedulers_online() * 2
+
+if socket_dir = System.get_env("POSTGRES_SOCKET_DIR") do
+  config :josjob, Josjob.Repo, socket_dir: socket_dir
+end
 
 # RAG tests must be hermetic: use the deterministic local embeddings and never
 # call Gemini. Unit tests that exercise the Gemini client inject a fake HTTP

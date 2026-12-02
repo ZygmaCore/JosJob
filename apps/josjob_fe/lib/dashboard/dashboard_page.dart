@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_theme.dart';
+import '../askai/askai_chat_host.dart';
 import '../shared/app_ui.dart';
-import '../shared/ask_ai_drawer.dart' show showAskAi;
 import '../applications/applications_view.dart';
 import '../shared/onboard_role.dart';
 import '../landing/landing_page_ascent.dart' show JosjobLandingPage;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'landing/landing_page_ascent.dart';
 import 'auth/auth_page.dart';
 import 'auth/org_pending_page.dart';
@@ -23,9 +24,11 @@ import 'services/ui_preferences.dart';
 import 'applications/applications_view.dart';
 import 'chat/chat_page.dart';
 import 'shared/app_router.dart';
+import 'askai/askai_chat_host.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  usePathUrlStrategy();
   // Rehydrate a previously "remembered" session so a browser reload skips the
   // landing page and lands straight in the app.
   await Session.instance.restore();
@@ -46,18 +49,25 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
+  final _askai = AskaiChatController();
+  String? _activeAskaiLink;
   late final _routeInformation = AppRouteInformationProvider();
-  late final _router = AppRouterDelegate(
+  late final AppRouterDelegate _router = AppRouterDelegate(
     routeFactory: _onGenerateRoute,
-    builder: (context, child) => Session.instance.isSignedIn
-        ? AppBootstrap(onReady: SyncEngine.instance.start, child: child)
-        : child,
+    builder: (context, child) => AskaiChatHost(
+      controller: _askai,
+      navigatorKey: _router.navigatorKey,
+      child: Session.instance.isSignedIn
+          ? AppBootstrap(onReady: SyncEngine.instance.start, child: child)
+          : child,
+    ),
   );
 
   @override
   void dispose() {
     _router.dispose();
     _routeInformation.dispose();
+    _askai.dispose();
     super.dispose();
   }
 
@@ -162,6 +172,7 @@ class _MyAppState extends State<MyApp> {
     // accepting creates/links the account. Parsed from the full URL (query
     // string), which is why it's matched before the exact-name route table.
     final uri = Uri.parse(name ?? '/');
+    if (uri.path != '/askai') _activeAskaiLink = null;
     if (uri.path == '/') return _route(_startScreen(), '/');
     if (uri.path == '/welcome') {
       return _route(const JosjobLandingPage(), '/welcome');
@@ -189,6 +200,25 @@ class _MyAppState extends State<MyApp> {
         courseId: parts[1],
         returnTo: uri.queryParameters['return_to'],
       );
+    }
+    if (uri.path == '/askai') {
+      builder = () {
+        if (_activeAskaiLink != uri.toString()) {
+          _activeAskaiLink = uri.toString();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _activeAskaiLink != uri.toString()) return;
+            _askai.open(
+              mode: uri.queryParameters['mode'] == 'learning'
+                  ? 'learning'
+                  : 'career',
+              courseId: uri.queryParameters['course_id'],
+              classId: uri.queryParameters['class_id'],
+              jobId: uri.queryParameters['job_id'],
+            );
+          });
+        }
+        return _homeFor(session);
+      };
     }
     final jobDetail = parts.length == 2 && parts.first == 'jobs';
     if (jobDetail) {

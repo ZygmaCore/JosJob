@@ -86,6 +86,14 @@ defmodule JosjobRag.CategoryRanking do
       else: explicit_roles
   end
 
+  @doc "Local role aliases for bounded related-role retrieval; does not change discovery ranking."
+  def role_search_terms(ids) do
+    @roles
+    |> Enum.filter(fn {id, _, _, _} -> id in ids end)
+    |> Enum.flat_map(fn {_, _, names, _} -> names end)
+    |> Enum.uniq()
+  end
+
   def rank(cv_or_profile, jobs, opts \\ []) do
     profile =
       if get(cv_or_profile, :method) == "category_skill",

@@ -120,9 +120,16 @@ class _TeacherDashboardPageState extends State<TeacherDashboardPage> {
   }
 
   Future<void> _openUpload() async {
-    final saved = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const UploadDocumentPage()));
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => UploadDocumentPage(
+          courses: {
+            for (final c in _classes)
+              if (c.courseId != null) c.courseId!: c.courseTitle ?? c.title,
+          },
+        ),
+      ),
+    );
     if (saved == true) _load();
   }
 

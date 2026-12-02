@@ -3,6 +3,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:josjob_fe/services/ui_preferences.dart';
 
 void main() {
+  test('AskAI sign-in destinations preserve their selected context', () async {
+    const destination =
+        '/askai?mode=learning&course_id=course-1&class_id=class-1';
+    await AuthContinuation.remember(destination);
+    AuthContinuation.destination = null;
+    await AuthContinuation.restore();
+    expect(await AuthContinuation.take(), destination);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});

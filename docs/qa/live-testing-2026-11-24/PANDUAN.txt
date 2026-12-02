@@ -1,0 +1,110 @@
+﻿Tujuan
+Checklist manual live testing per PIC role. Seluruh hasil mulai Not run; keberhasilan tes developer sebelumnya bukan bukti tim QA sudah menjalankan skenario.
+
+Baseline
+Branch feat/candidate-journey-and-learning-suggestions; commit 1157bdba404d760d12f1a32402555acb4d056651; 24 November 2026. Periksa commit build yang benar-benar diuji.
+
+Jumlah
+276 skenario dasar. Ulangi skenario kritis pada device/browser berbeda sebagai run terpisah; tidak dihitung sudah Pass hanya karena pernah dicoba pada browser lain.
+
+PIC Candidate
+Menangani landing guest, personal register/onboarding, Jobs, CV/matching, Apply, learner course/material, Certificates/Documents dan sisi learner coaching.
+
+PIC Employer
+Menangani akun organisasi pending/approved, lowongan, Hiring/pipeline dan hiring chat. Mempunyai jobs:post/jobs:manage di organisasi uji.
+
+PIC Teacher
+Menangani invitation, teacher workspace, dokumen, CMS course/class/enrollment, live class. Untuk coaching, PIC yang sama memakai profil coach terpisah yang harus disetujui Admin.
+
+PIC Admin
+Menangani platform superuser, provisioning organisasi/membership/role, invitation, konfigurasi data catalog, review coach, master data dan uji restricted org admin.
+
+Teacher vs Coach
+Role teacher TIDAK otomatis membuat coach publik. Profil coach baru pending; Admin harus approve sebelum discovery/booking. Coaching gratis 1-on-1, terpisah dari enrollment kelas.
+
+Admin vs org admin
+Superuser platform berbeda dari admin/coordinator organisasi. Jangan memberi seluruh PIC superuser karena akan menyembunyikan bug permission.
+
+Frontend
+http://localhost:8081/#/welcome ; ganti host/base URL sesuai staging tim. localhost pada HP berarti HP itu sendiri; gunakan host staging/LAN yang dikonfigurasi, jangan menyalin localhost begitu saja.
+
+Backend / CMS
+http://localhost:4000 ; portal Phoenix memiliki session/login browser terpisah dari Bearer token Flutter. CMS Courses=/courses, Classes=/classes, Enrollments=/enrollments, Teachers=/teachers, Documents=/documents.
+
+Admin CMS
+/users, /organizations, /memberships, /membership-roles, /roles, /permissions, /skills, /industries, /sections pada host backend. Uji dengan izin yang sesuai.
+
+Akun minimal
+A1 candidate existing, A2 candidate baru tanpa org; E1 employer O1, E2 employer O2; T1 teacher O1, T2 teacher O2; S1 superuser; R1 restricted org admin. Satu PIC boleh memegang akun pembanding khusus role yang sama.
+
+Session simultan
+Gunakan browser PROFILE berbeda/perangkat berbeda. Dua tab profil browser yang sama biasanya berbagi sesi. Password, JWT dan token invitation tidak dimasukkan ke workbook publik.
+
+Data lowongan
+Employer menyiapkan active/draft/expired, salary disclosed/undisclosed dan IDR/USD, skill matched/gap. Buat lamaran terpisah untuk Hired, Rejected, Withdrawn dan konflik; tahap terminal tidak direset untuk dipakai ulang.
+
+Data course
+Public free, private O1, inactive, course tanpa class, class capacity=1, class tanpa materials, class dengan PDF, dan paid test fixture bila Stripe test tersedia.
+
+Data CV
+PDF dengan text selectable, scan/image-only, rusak, non-PDF, >10MB; skill yang benar-benar diketahui. Pilihan PDF lampiran lamaran berasal dari owned library dan terpisah dari ekstraksi temporary.
+
+Data coaching
+Profil pending/approved/suspended; slot future/current/past dan overlap. Jangan memakai slot yang sama untuk skenario cancel dan success; gunakan window yang benar-benar dapat diuji tim.
+
+Urutan kerja
+1 Admin provisioning + Teacher invitation. 2 Employer job dan Teacher catalog/class/material. 3 Candidate discovery/CV/apply/enroll. 4 Hiring/chat dan coaching dua sisi. 5 Privacy/concurrency. 6 Mobile/network/retest/cleanup.
+
+Prioritas
+P0 = alur inti, integritas data, akses/privasi. P1 = validasi, pemulihan dan UX. P2 = variasi tambahan. Semua P0/P1 tetap perlu hasil, bukan dianggap otomatis lulus.
+
+Status
+Not run: belum dijalankan. Pass: langkah dan hasil terverifikasi. Fail: perilaku berbeda dari acceptance fitur yang diimplementasikan. Blocked: akun/data/provider belum tersedia. N/A: memang di luar scope dan alasan disetujui. Known gap: fitur diketahui UI-only/planned. Retest: perlu uji ulang setelah perbaikan.
+
+Catat setiap run
+Isi tester, tanggal, build commit, browser/device/viewport, hasil aktual, bukti/bug ID. Untuk repeat device atau retest simpan SALINAN workbook run baru/append log, jangan menimpa bukti run sebelumnya.
+
+Pilih satu sumber hasil
+Gunakan satu workbook kolaboratif per run (misalnya import XLSX ke Google Sheets) atau satu koordinator penggabung. CSV dan XLSX adalah salinan format awal, bukan file yang otomatis sinkron. Jangan mengedit semua salinan sebagai sumber hasil berbeda.
+
+Uji teknis
+Kasus UI + DevTools/API boleh dibantu environment owner/QA teknis, terutama simulasi request gagal, token expiry, transisi ilegal dan ID asing. PIC role tetap memverifikasi dampak di UI; jangan menebak menu yang tidak tersedia.
+
+Severity bug
+Critical: akses data asing/eskalasi hak/kehilangan data. High: alur inti tidak dapat selesai. Medium: sebagian fungsi/validasi salah dengan workaround. Low: tampilan/copy/detail minor.
+
+Format bug
+Judul + ID test + role/org + build/browser/device + prasyarat + langkah reproduksi bernomor + expected vs actual + frekuensi + screenshot/video + waktu kejadian. Redact CV sensitif, token, email pribadi dan payment secrets.
+
+Provider conditional
+Google OAuth, invitation delivery, S3 upload, Stripe TEST MODE, Stream VOD dan live SFU perlu konfigurasi nyata di staging. Jika belum siap: integrasinya Blocked, tetapi unavailable/error-state UI tetap diuji. Live testing bukan izin memakai kartu/transaksi uang nyata.
+
+AI CV
+Jika memakai provider Gemini/9Router nyata, gunakan CV sintetis dan catat provider/hasil/error serta batas kuota. Keyword fallback bukan bukti kualitas model AI. Browsing/reranking normal tidak seharusnya membuat panggilan AI tiap job.
+
+Video di mobile
+Media memerlukan secure context yang didukung browser. localhost desktop dapat bekerja; HTTP alamat LAN pada HP belum tentu. Siapkan HTTPS staging, izin mic/camera dan dua headset untuk menghindari feedback.
+
+Batas belum selesai
+Curriculum reading/video/quiz terpadu, automated skill/award, sertifikat course otomatis, global inbox/read receipt/push chat, reset password, legal final dan hapus seluruh data CV belum menjadi acceptance fitur jadi. Quiz demo UI bukan bukti progress backend.
+
+UI organisasi demo
+My Team Invite, Training Assign dan Reports Export masih memakai demo action pada baseline ini. Uji klik/navigasi dan dokumentasikan Known gap; jangan klaim undangan/assignment/report sudah dikirim/tersimpan.
+
+CMS dan admin fields
+Tidak semua field domain tersedia di form CMS, misalnya harga course. Jika fixture memerlukan field tanpa editor, minta environment owner menyiapkan lewat jalur backend yang didukung; catat gap editor, jangan menebak menu.
+
+Akses file storage
+Menyembunyikan metadata/URL pada API berbeda dari mencabut URL storage yang sudah publik. Uji keduanya secara terpisah; jika public storage bertentangan dengan kebutuhan privasi, catat temuan desain akses secara eksplisit.
+
+Exit criteria
+Semua P0 punya hasil/bukti, seluruh skenario lintas role inti diuji dari kedua sisi, tidak ada Critical/High terbuka, Blocked/Known gap disetujui PIC/lead dan regression sesudah fix tercatat.
+
+Cleanup
+Prefix QA-<tanggal>-<PIC>-<run>. Hanya bersihkan data QA sendiri sesuai relasi; jangan reset DB, menghapus tenant nyata, mencabut akses tim atau restart di tengah sesi tanpa koordinasi.
+
+Sumber utama
+docs/PROJECT_MAP.md; PRD/PRD.md; PRD/DECISIONS.md D18-D23; router.ex; rbac/catalog.ex; user_serializer.ex; Flutter main.dart; docs/api dan source/test current. Plan QA lama scoped dan baseline lebih tua tidak menggantikan checklist ini.
+
+File pendamping
+Semua_Test.csv dan empat CSV role plus Lintas_Role.csv. File CSV memakai UTF-8 BOM agar terbuka benar pada Excel. XLSX tidak punya macro atau tautan aksi otomatis.

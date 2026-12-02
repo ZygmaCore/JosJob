@@ -10,7 +10,8 @@ typedef WorkflowAuthorize =
 class WorkflowException implements Exception {
   final String message;
   final int? statusCode;
-  const WorkflowException(this.message, {this.statusCode});
+  final Map<String, dynamic>? details;
+  const WorkflowException(this.message, {this.statusCode, this.details});
   @override
   String toString() => message;
 }
@@ -19,9 +20,13 @@ class WorkflowException implements Exception {
 class WorkflowClient {
   final http.Client _client;
   final String baseUrl;
-  WorkflowClient({http.Client? client, String? baseUrl})
-    : _client = client ?? http.Client(),
-      baseUrl = baseUrl ?? ApiConfig.baseUrl;
+  final Duration timeout;
+  WorkflowClient({
+    http.Client? client,
+    String? baseUrl,
+    this.timeout = const Duration(seconds: 25),
+  }) : _client = client ?? http.Client(),
+       baseUrl = baseUrl ?? ApiConfig.baseUrl;
   void close() => _client.close();
   Future<Map<String, dynamic>> request(
     String method,
@@ -47,7 +52,7 @@ class WorkflowClient {
       final response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 25));
+          .timeout(timeout);
       if (response.statusCode == 401) {
         throw const AuthException(
           'Your session has expired. Please sign in again.',
@@ -57,6 +62,23 @@ class WorkflowClient {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = switch (body['error']) {
+          'disabled' => 'JosJob is not enabled on this server yet.',
+          'indexing' =>
+            'Your course materials are being prepared. Please try again shortly.',
+          'index_failed' =>
+            'Your materials could not be prepared. Ask your instructor to retry indexing.',
+          'unsupported_materials' =>
+            'These materials have no supported readable text. Ask your instructor for a text PDF, TXT or Markdown file.',
+          'provider_unavailable' =>
+            'JosJob could not reach an AI provider. Your question has been kept; please retry.',
+          'answer_unavailable' =>
+            'JosJob could not prepare a useful answer. Your question has been kept; please retry.',
+          'stale_context' =>
+            'Your sources or access changed. Please retry with the latest context.',
+          'request_in_progress' =>
+            'A question is already being answered. Please wait before retrying.',
+          'invalid_params' =>
+            'Check your question and selected context, then try again.',
           'already_submitted' =>
             'You have already applied for this role. Open Applications to see your progress.',
           'consent_required' =>
@@ -93,7 +115,11 @@ class WorkflowClient {
           'validation_failed' => 'Check your entry and try again.',
           _ => 'The request could not be completed. Please try again.',
         };
-        throw WorkflowException(message, statusCode: response.statusCode);
+        throw WorkflowException(
+          message,
+          statusCode: response.statusCode,
+          details: body,
+        );
       }
       return body;
     } on TimeoutException {

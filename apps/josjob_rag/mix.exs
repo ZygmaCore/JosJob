@@ -18,6 +18,7 @@ defmodule JosjobRag.MixProject do
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
+      mod: {JosjobRag.Application, []},
       extra_applications: [:logger, :crypto]
     ]
   end
@@ -31,6 +32,7 @@ defmodule JosjobRag.MixProject do
       {:josjob_job, in_umbrella: true},
       {:josjob_doc, in_umbrella: true},
       {:josjob_lrn, in_umbrella: true},
+      {:josjob_ms, in_umbrella: true},
       {:ash, "~> 3.0"},
       {:oban, "~> 2.20"},
       {:req, "~> 0.5"},

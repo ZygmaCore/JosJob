@@ -2,9 +2,11 @@
 
 Implemented 2026-11-27, based on commit `61fadba`.
 
-- Ask AI is available from the dashboard top bar (desktop button / mobile icon).
-  The public landing page and its mobile menu do not expose the assistant. The
-  existing assistant conversation and service endpoint remain unchanged.
+- The dashboard top bar (desktop button / mobile icon) opens the shared JosJob
+  assistant. The global **ASK JosJob** floating button opens the same left-side
+  chat from other pages; signed-out users receive a sign-in invitation. The
+  landing page keeps its existing navigation without a separate assistant menu
+  item. See [AskAI operations](api/askai.md) for context and source handling.
 - The candidate dashboard uses stable global destinations: Home, Jobs, My
   applications, Learning, Coaching, Profile & CV. Desktop exposes all six; mobile
   keeps Jobs, My applications, Learning and Profile & CV in the bottom bar and all

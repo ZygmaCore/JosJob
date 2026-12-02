@@ -86,6 +86,7 @@ class AuthContinuation {
     const roots = {
       'learn',
       'courses',
+      'askai',
       'jobs',
       'applications',
       'chats',

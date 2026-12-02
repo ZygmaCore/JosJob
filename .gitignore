@@ -38,6 +38,10 @@ npm-debug.log
 .elixir_ls/
 .claude/
 
+# Local checkouts and generated remnants from the pre-rename Flutter path.
+/.worktrees/
+/apps/stellar_fe/
+
 envs/
 **/.DS_Store
 

@@ -214,6 +214,15 @@ class _JobDetailPageState extends State<_JobDetailPage> {
                         ),
                       ],
                       const SizedBox(height: 24),
+                      if (job.status == 'active') ...[
+                        OutlinedButton.icon(
+                          key: const ValueKey('job-askai'),
+                          onPressed: () => openAskai(context, jobId: job.id),
+                          icon: const Icon(Icons.auto_awesome_outlined),
+                          label: const Text('Ask JosJob about this role'),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (job.canManage)
                         Wrap(
                           spacing: 12,

@@ -71,6 +71,7 @@ defmodule JosjobWeb.Api.DocumentController do
   end
 
   # POST /api/documents
+  # course_id opsional dicek lewat hak instructor/management; scope tetap dari server.
   # Simpan Document (course_id null = dokumen lepas). `url` = URL publik objek
   # (video: HLS Cloudflare via /api/vod; non-video: hasil presigned upload).
   def create(conn, params) do
@@ -80,13 +81,13 @@ defmodule JosjobWeb.Api.DocumentController do
 
     with :ok <- require_present(title, :title_required),
          :ok <- require_present(url, :url_required),
-         {:ok, org_id} <- resolve_org(user) do
+         {:ok, {org_id, course_id}} <- document_scope(user, params["course_id"]) do
       attrs = %{
         title: title,
         url: url,
         mime_type: blank_to_nil(params["mime_type"]),
         description: blank_to_nil(params["description"]),
-        course_id: nil,
+        course_id: course_id,
         user_id: user.id,
         organization_id: org_id
       }
@@ -102,8 +103,15 @@ defmodule JosjobWeb.Api.DocumentController do
       {:error, :title_required} -> error(conn, :title_required)
       {:error, :url_required} -> error(conn, :url_required)
       {:error, :no_organization} -> error(conn, :no_organization)
+      {:error, :not_found} -> error(conn, :not_found)
     end
   end
+
+  defp document_scope(user, course_id) when course_id in [nil, ""] do
+    with {:ok, org_id} <- resolve_org(user), do: {:ok, {org_id, nil}}
+  end
+
+  defp document_scope(user, course_id), do: JosjobLrn.Materials.upload_scope(user, course_id)
 
   # GET /api/documents/:id/grants
   def grants_index(conn, %{"id" => id}) do

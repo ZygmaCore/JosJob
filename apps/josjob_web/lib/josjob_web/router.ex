@@ -206,6 +206,13 @@ defmodule JosjobWeb.Router do
       get "/courses/:id", CatalogController, :show
     end
 
+    scope "/askai" do
+      pipe_through :api_auth
+      post "/questions", AskaiController, :create
+      get "/sources/:id", AskaiController, :source
+      post "/sources/:id/reindex", AskaiController, :reindex
+    end
+
     # RAG: CV extraction (proxied to josjob_ragpdf) → ranking + course hook.
     scope "/rag" do
       pipe_through :api_auth

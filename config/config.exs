@@ -12,6 +12,10 @@ import Config
 config :ash, default_string_length_count: :codepoints
 
 config :ash_oban, pro?: false
+
+config :josjob_rag, :askai, enabled: false
+config :josjob_rag, :askai_embeddings, model: "gemini-embedding-2", api_key: nil
+config :josjob_ai, :askai, model: "gemini-3.5-flash-lite", api_key: nil
 config :josjob_web, Oban, plugins: [{Oban.Plugins.Cron, []}]
 
 config :josjob, Oban,

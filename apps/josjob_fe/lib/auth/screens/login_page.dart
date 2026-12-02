@@ -101,6 +101,11 @@ class _LoginPageState extends State<LoginPage> {
         _busy = false;
         _error = e.message;
       });
+      // The loading state disables the field and releases its input connection.
+      // Restore focus after the enabled field and error banner have rebuilt.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_busy && !_done) _passwordFocus.requestFocus();
+      });
     }
   }
 
