@@ -17,10 +17,12 @@ class _Fonts implements AssetManifest {
   List<AssetMetadata>? getAssetVariants(String key) => null;
 }
 
-void configureWorkflowFonts() {
+void configureWorkflowFonts({
+  String fontAsset = 'fonts/MaterialIcons-Regular.otf',
+}) {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final bytes = await rootBundle.load('fonts/MaterialIcons-Regular.otf');
+    final bytes = await rootBundle.load(fontAsset);
     font_loader.assetManifest = _Fonts();
     GoogleFonts.config.allowRuntimeFetching = false;
     binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (
