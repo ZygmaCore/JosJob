@@ -1,5 +1,9 @@
 part of '../jobs_page.dart';
 
+const int _maxMoneyDigits = 15;
+const int _maxEmployeeTitleLength = 100;
+const int _maxEmployeeLocationLength = 150;
+
 class _JobEditor extends StatefulWidget {
   final JobsApi api;
   final JobAuthorizer authorize;
@@ -111,6 +115,7 @@ class _JobEditorState extends State<_JobEditor> {
               padding: const EdgeInsets.all(24),
               child: Form(
                 key: _form,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -147,8 +152,12 @@ class _JobEditorState extends State<_JobEditor> {
                           : null,
                     ),
                     const SizedBox(height: 16),
-                    _field('title', 'Job title', max: 160),
-                    _field('location', 'Location', max: 160),
+                    _field('title', 'Job title', max: _maxEmployeeTitleLength),
+                    _field(
+                      'location',
+                      'Location',
+                      max: _maxEmployeeLocationLength,
+                    ),
                     _field('industry', 'Industry', max: 120),
                     _choice('Employment type', _type, const [
                       'full-time',
@@ -249,15 +258,35 @@ class _JobEditorState extends State<_JobEditor> {
       label: required ? '$label *' : label,
       enabled: !_saving,
       maxLines: lines,
-      maxLength: max,
       keyboardType: number ? TextInputType.number : TextInputType.text,
-      inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
+      maxLength: null,
+      helper: _showsCharacterCount(key) && max != null
+          ? '${_fields[key]!.text.characters.length}/$max'
+          : null,
+      inputFormatters: [
+        if (!number && max != null) LengthLimitingTextInputFormatter(max),
+      ],
       errorText: _errors[key] is List
           ? (_errors[key] as List).join(', ')
           : _errors[key]?.toString(),
       validator: (value) {
-        if (required && (value?.trim().isEmpty ?? true)) {
-          return 'This field is required.';
+        final text = value?.trim() ?? '';
+        if (number) {
+          if (text.isEmpty) {
+            return required ? 'Field ini wajib diisi.' : null;
+          }
+          if (text.startsWith('-')) return 'Nilai tidak boleh minus.';
+          if (!RegExp(r'^\d+$').hasMatch(text)) {
+            return 'Hanya boleh berisi angka.';
+          }
+          if (text.length > _maxMoneyDigits) {
+            return 'Maksimal $_maxMoneyDigits digit.';
+          }
+        } else if (required && text.isEmpty) {
+          return 'Field ini wajib diisi.';
+        }
+        if (max != null && text.characters.length > max) {
+          return 'Maksimal $max karakter.';
         }
         if (key == 'currency' &&
             !RegExp(r'^[A-Za-z]{3}$').hasMatch(value?.trim() ?? '')) {
@@ -272,8 +301,17 @@ class _JobEditorState extends State<_JobEditor> {
         }
         return null;
       },
+      onChanged: (_) {
+        if (_errors.containsKey(key)) {
+          setState(() => _errors = Map.of(_errors)..remove(key));
+        } else if (_showsCharacterCount(key)) {
+          setState(() {});
+        }
+      },
     ),
   );
+
+  bool _showsCharacterCount(String key) => key == 'title' || key == 'location';
 
   Widget _choice(
     String label,

@@ -166,7 +166,8 @@ class _JobDetailPageState extends State<_JobDetailPage> {
                       _DetailSection(
                         'About the role',
                         child: Text(
-                          job.description,
+                          _wrapLongWords(job.description),
+                          softWrap: true,
                           style: GoogleFonts.poppins(
                             fontSize: 14.5,
                             height: 1.7,
@@ -369,12 +370,15 @@ class _HeaderCard extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: AppColors.iconBlue),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: GoogleFonts.poppins(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: AppColors.ink,
+        Flexible(
+          child: Text(
+            _wrapLongWords(label),
+            softWrap: true,
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.ink,
+            ),
           ),
         ),
       ],
