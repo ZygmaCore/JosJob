@@ -1,0 +1,115 @@
+name: Bug report
+description: Laporkan perilaku JosJob yang tidak semestinya
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Mohon isi formulir ini selengkap mungkin
+        agar bug bisa direproduksi.
+
+        **Jangan** menempelkan secret, token, kata sandi, CV asli, atau data
+        pribadi pengguna. Untuk kerentanan keamanan, jangan buka issue publik —
+        ikuti [SECURITY.md](https://github.com/ZygmaCore/JosJob/blob/main/SECURITY.md).
+  - type: textarea
+    id: description
+    attributes:
+      label: Deskripsi bug
+      description: Apa yang terjadi? Jelaskan secara singkat dan jelas.
+      placeholder: "Contoh: Pencarian lowongan mengembalikan daftar kosong untuk employer yang punya izin jobs:read."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah reproduksi
+      description: Langkah demi langkah agar maintainer bisa mengalami bug yang sama. Gunakan akun dan data uji, bukan data asli.
+      placeholder: |
+        1. Login sebagai employer dengan izin jobs:read
+        2. Buka halaman lowongan
+        3. Isi kata kunci "backend" lalu cari
+        4. Hasilnya daftar kosong
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Perilaku yang diharapkan
+      description: Apa yang seharusnya terjadi?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Perilaku aktual
+      description: Apa yang sebenarnya terjadi? Sertakan pesan error persisnya bila ada, dengan nilai sensitif disamarkan.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area terdampak
+      description: Bagian JosJob mana yang bermasalah? Pilih yang paling dekat.
+      options:
+        - Akun & autentikasi (email/password, Google OAuth, JWT)
+        - Organisasi & izin (RBAC)
+        - Lowongan (pencarian, editor employer)
+        - Lamaran, hiring & chat
+        - Pembelajaran (katalog, kelas, enrollment, pembayaran)
+        - Dokumen & grant akses
+        - Media (Cloudflare Stream / Realtime, storage S3)
+        - RAG / AI
+        - Admin LiveView
+        - Frontend Flutter (umum)
+        - Docker / deployment / konfigurasi
+        - Dokumentasi
+        - Lainnya / tidak tahu
+    validations:
+      required: true
+  - type: dropdown
+    id: environment-type
+    attributes:
+      label: Cara menjalankan
+      options:
+        - Docker full stack (docker-compose.fullstack.yml)
+        - Backend di host + Flutter di host
+        - Deployment / server
+        - Lainnya
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versi / commit
+      description: Commit SHA atau tanggal checkout yang kamu pakai (JosJob belum punya release).
+      placeholder: "Contoh: fe6f687 atau checkout 7 Desember 2026"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Lingkungan
+      description: Sistem operasi, browser, dan versi tool yang relevan.
+      placeholder: |
+        - OS: Windows 11 + WSL2 / macOS / Linux
+        - Browser: Chrome ...
+        - Elixir/Erlang (dari .tool-versions): ...
+        - Flutter/Dart: ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log dan tangkapan layar
+      description: Potongan log yang relevan atau tangkapan layar. Samarkan email, token, dan data pribadi sebelum menempel.
+      render: shell
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Sebelum mengirim
+      options:
+        - label: Saya sudah mencari issue yang sama dan belum menemukannya
+          required: true
+        - label: Laporan ini tidak berisi secret, token, CV asli, atau data pribadi pengguna
+          required: true
+        - label: Ini bukan kerentanan keamanan (bila iya, laporkan privat lewat SECURITY.md)
+          required: true
