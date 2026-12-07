@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Laporkan kerentanan keamanan (privat)
+    url: https://github.com/ZygmaCore/JosJob/security/advisories/new
+    about: Jangan membuka issue publik untuk kerentanan. Baca SECURITY.md terlebih dahulu.
+  - name: Panduan berkontribusi
+    url: https://github.com/ZygmaCore/JosJob/blob/main/CONTRIBUTING.md
+    about: Cara menyiapkan lingkungan lokal, menjalankan pemeriksaan, dan membuka pull request.
+  - name: Code of Conduct
+    url: https://github.com/ZygmaCore/JosJob/blob/main/CODE_OF_CONDUCT.md
+    about: Standar perilaku komunitas JosJob dan cara melaporkan pelanggaran.
