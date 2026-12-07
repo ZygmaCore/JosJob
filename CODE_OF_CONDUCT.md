@@ -70,7 +70,7 @@ acara daring maupun luring.
 
 Kasus perilaku yang kasar, melecehkan, atau tidak dapat diterima dapat
 dilaporkan kepada maintainer yang bertanggung jawab atas penegakan di
-**[ISI EMAIL MAINTAINER DI SINI]**.
+**dimassatar2007@gmail.com**.
 
 Semua laporan akan ditinjau dan diselidiki dengan cepat dan adil. Semua
 maintainer berkewajiban menghormati privasi dan keamanan pihak yang melapor.
