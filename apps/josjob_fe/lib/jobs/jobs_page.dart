@@ -79,6 +79,21 @@ class JobsPage extends StatelessWidget {
 // Shared helpers (library-private, visible to every part file).
 // =========================================================================
 
+/// Adds legal wrap opportunities inside long unbroken words for narrow cards.
+String _wrapLongWords(String text, {int chunkSize = 24}) {
+  return text.replaceAllMapped(RegExp(r'\S+'), (match) {
+    final word = match.group(0)!;
+    final characters = word.characters.toList();
+    if (characters.length <= chunkSize) return word;
+
+    final chunks = <String>[];
+    for (var index = 0; index < characters.length; index += chunkSize) {
+      chunks.add(characters.skip(index).take(chunkSize).join());
+    }
+    return chunks.join('\u200B');
+  });
+}
+
 /// Reuses the board's detail flow, including its fresh listing request.
 Future<void> showJobListing(
   BuildContext context,

@@ -231,6 +231,29 @@ void main() {
         await tester.enterText(input, field.value);
         await tester.pumpAndSettle();
       }
+      expect(find.text('16/100'), findsOneWidget);
+      expect(find.text('7/150'), findsOneWidget);
+
+      final minimum = find.byKey(const ValueKey('job-field-salary_min'));
+      await tester.ensureVisible(minimum);
+      await tester.enterText(minimum, '-2500');
+      await tester.pumpAndSettle();
+      expect(find.text('Nilai tidak boleh minus.'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('save-job')));
+      await tester.tap(find.byKey(const ValueKey('save-job')));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+
+      await tester.ensureVisible(minimum);
+      await tester.enterText(minimum, '1234567890123456');
+      await tester.pumpAndSettle();
+      expect(find.text('Maksimal 15 digit.'), findsOneWidget);
+      await tester.enterText(minimum, '4500000');
+      await tester.pumpAndSettle();
+      expect(find.text('Maksimal 15 digit.'), findsNothing);
+      expect(find.text('Nilai tidak boleh minus.'), findsNothing);
+
       await tester.ensureVisible(find.byKey(const ValueKey('save-job')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('save-job')));
@@ -295,7 +318,8 @@ void main() {
           jsonEncode({
             'data': [
               jobJson()
-                ..['location'] = 'Greater Jakarta Metropolitan Area, Indonesia'
+                ..['location'] = 'Jakarta' + ('X' * 180)
+                ..['description'] = 'Build skills ' + ('Y' * 280)
                 ..['industry'] =
                     'Technology, education and professional services'
                 ..['requirements'] = [

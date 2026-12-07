@@ -78,9 +78,9 @@ class _JobCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  job.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  _wrapLongWords(job.description),
+                  key: ValueKey('job-description-${job.id}'),
+                  softWrap: true,
                   style: GoogleFonts.poppins(
                     fontSize: 13,
                     height: 1.7,
@@ -168,9 +168,8 @@ class _JobCard extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          _wrapLongWords(label),
+          softWrap: true,
           style: GoogleFonts.poppins(fontSize: 12.5, color: AppColors.body),
         ),
       ),
