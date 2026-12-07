@@ -27,7 +27,7 @@ Laporkan secara privat melalui GitHub Private Vulnerability Reporting:
 <https://github.com/ZygmaCore/JosJob/security/advisories/new>
 
 Bila tombol tersebut tidak tersedia, hubungi maintainer di
-**[ISI EMAIL MAINTAINER DI SINI]** dengan subjek diawali `[SECURITY]`.
+**dimassatar2007@gmail.com** dengan subjek diawali `[SECURITY]`.
 
 Sertakan sebisa mungkin:
 
