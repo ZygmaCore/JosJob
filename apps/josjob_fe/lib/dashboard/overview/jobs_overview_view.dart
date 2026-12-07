@@ -11,6 +11,20 @@ import '../../theme/app_theme.dart';
 typedef JobsOverviewAuthorize =
     Future<T> Function<T>(Future<T> Function(String) call);
 
+String _wrapOverviewLongWords(String text, {int chunkSize = 24}) {
+  return text.replaceAllMapped(RegExp(r'\S+'), (match) {
+    final word = match.group(0)!;
+    final characters = word.characters.toList();
+    if (characters.length <= chunkSize) return word;
+
+    final chunks = <String>[];
+    for (var index = 0; index < characters.length; index += chunkSize) {
+      chunks.add(characters.skip(index).take(chunkSize).join());
+    }
+    return chunks.join('\u200B');
+  });
+}
+
 class JobsOverviewView extends StatefulWidget {
   final JobsOverviewApi? api;
   final JobsOverviewAuthorize? authorize;
@@ -371,7 +385,8 @@ class _JobsOverviewViewState extends State<JobsOverviewView> {
         ),
         const SizedBox(height: 16),
         Text(
-          '${job.location} · ${_type(job.employmentType)} · ${_mode(job.workMode)}',
+          '${_wrapOverviewLongWords(job.location)} · ${_type(job.employmentType)} · ${_mode(job.workMode)}',
+          softWrap: true,
           style: _style(12, color: AppColors.body),
         ),
         const SizedBox(height: 10),
